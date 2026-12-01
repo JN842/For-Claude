@@ -297,7 +297,7 @@ def main():
                                "period": f"{s:%Y-%m}", "pairs": int(n),
                                "trades": len(t), "return": r.sum(),
                                "avg_trade": t.net.mean() if len(t) else np.nan})
-        curves[(m, rule)] = pd.concat(parts)
+        curves[(m, rule)] = pd.concat(parts).fillna(0)
     per_period = pd.DataFrame(per_period)
 
     summary = []
