@@ -218,6 +218,34 @@ run_snapshot(..., params=params)
 - **Monitor**: Div pts, Fair (Rf) = S(1+r_f·t) − D, Fair (Borrow) = S(1+r_b·t) − D
   และตาราง calendar spread (ไกล − ใกล้) ทั้ง bid/ask/mid/fair
 
+## Stat arb SET100 / SET50 (`set_statarb.py`, `statarb_run.py`)
+
+```bash
+python statarb_run.py                       # ETF proxy: BSET100 (SET100), TDEX (SET50) จาก Yahoo
+python statarb_run.py --csv index.csv       # ดัชนีจริง: คอลัมน์ date,set100,set50
+python statarb_run.py --cost-bps 1          # ต้นทุนต่อขาต่อครั้ง (bps ของ notional)
+```
+
+- **Spread** = Σ(r_SET100 − β·r_SET50) โดย β = rolling OLS ของ return 250 วัน
+  (ใช้ β ของวันก่อนหน้า) spread จึงเท่ากับ P&L ของสถานะที่ hedge แล้วพอดี
+- spread ดิบ **ไม่ stationary** (ADF p ≈ 0.98, mid cap แพ้ large cap เป็นปี) z
+  ที่เทียบค่าเฉลี่ยคงที่จะหลุดกรอบนาน — ใช้ z เทียบ rolling mean/std L วันแทน
+  L สั้น = z อยู่ในกรอบแน่นและเทรดบ่อย, L ยาว = ตามสัญญาณที่ช้ากว่าแต่เทรดน้อย
+- กติกา: |z| > entry เข้า (z สูง = short SET100 / long β·SET50), ออกเมื่อ z
+  กลับผ่าน ±exit, stop |z| ≥ 4, ถือไม่เกิน 30 วัน; สัญญาณที่ราคาปิดวัน t
+  เข้าที่ราคาปิดวัน t+1 (`lag=1`)
+- เลือกพารามิเตอร์จาก in-sample 2017–2022 (ค่าเฉลี่ย Sharpe ของช่องรอบ ๆ
+  ไม่ใช่ช่องที่ดีที่สุดช่องเดียว และต้องเทรด ≥ 10 ครั้ง/ปี) ทดสอบ 2023 เป็นต้นไป
+- ข้อมูล Yahoo: ไม่ใช้ `adjclose` (TDEX นับปันผลซ้ำ 2 ครั้ง/ปี) สร้าง total
+  return เองจากปันผลที่ตัดซ้ำและย้ายไปวันที่ราคาลงจริง และตัดราคาปิดผิดปกติ
+  (BSET100 25 ต.ค. 2019)
+- ผลลัพธ์ใน `statarb_output/`: `1_spread_zscore.png`, `2_grid.png`,
+  `3_equity.png`, `summary.csv`, `grid_in_sample.csv`, `trades_chosen.csv`
+
+ข้อควรระวัง: hedged return ของ ETF มี autocorrelation lag 1 ≈ −0.4 ซึ่งเกือบทั้งหมด
+เป็น noise ของราคาปิด ETF รอบ NAV ถ้าเข้าที่ราคาปิดเดียวกับสัญญาณ (`lag=0`) ผล
+จะดูดีมาก (Sharpe ~3) แต่ทำจริงไม่ได้ ให้ดูผลที่ `lag=1` เป็นหลัก
+
 ## Tests
 
 ```bash
