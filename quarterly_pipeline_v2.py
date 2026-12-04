@@ -80,6 +80,7 @@ OUT_DIR = base.OUT_DIR
 HIST_FILE = OUT_DIR / "set100_history.json"
 PRICE_FILE = OUT_DIR / "qp2_prices.csv"
 VALUE_FILE = OUT_DIR / "qp2_value.csv"
+DATA_START = "2019-06-01"
 
 
 # ---------------------------------------------------------------------------
@@ -92,9 +93,9 @@ def load_data(names, download):
         closes, values = [], []
         for i in range(0, len(names), 60):
             chunk = [n + ".BK" for n in names[i:i + 60]]
-            adj = yf.download(chunk, start="2019-06-01", end="2026-11-28",
+            adj = yf.download(chunk, start=DATA_START, end="2026-11-28",
                               auto_adjust=True, progress=False, threads=True)
-            raw = yf.download(chunk, start="2019-06-01", end="2026-11-28",
+            raw = yf.download(chunk, start=DATA_START, end="2026-11-28",
                               auto_adjust=False, progress=False, threads=True)
             closes.append(adj["Close"])
             values.append(raw["Close"] * raw["Volume"] / 1e6)

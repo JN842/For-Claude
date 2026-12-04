@@ -71,6 +71,8 @@ QUARTERS = v2.QUARTERS
 
 def cluster_t(y, d, g):
     """t-stat of the dummy in y = a + b d, standard errors clustered by g."""
+    if d.all() or not d.any():
+        return np.nan, np.nan
     X = np.column_stack([np.ones(len(y)), d.astype(float)])
     xtx = np.linalg.inv(X.T @ X)
     b = xtx @ X.T @ y
