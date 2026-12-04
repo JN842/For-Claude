@@ -282,7 +282,9 @@ def score(d, weights, v):
 # Main
 # ---------------------------------------------------------------------------
 
-def main(download=True):
+def prepare(download=False):
+    """Data, universe, per-pair runs and the candidate table (shared with
+    regime_filter.py)."""
     hist = json.load(open(HIST_FILE))
     names = sorted(set().union(*hist.values()))
     close, value = load_data(names, download)
@@ -350,6 +352,16 @@ def main(download=True):
                 row[f"trades[{v}]"] = len(r[v][2])
             rows.append(row)
     feats = pd.DataFrame(rows)
+    return dict(hist=hist, names=names, found=found, close=close, value=value,
+                mret=mret, rets=rets, resid=resid, mkt_vol=mkt_vol, universe=universe,
+                members_q=members_q, linked_q=linked_q, res=res, feats=feats)
+
+
+def main(download=True):
+    D = prepare(download)
+    hist, names, found, close = D["hist"], D["names"], D["found"], D["close"]
+    resid, mkt_vol, universe, res, feats = (D["resid"], D["mkt_vol"], D["universe"],
+                                           D["res"], D["feats"])
 
     # walk-forward learning and selection
     selected = {v: {} for v in VARIANTS}
