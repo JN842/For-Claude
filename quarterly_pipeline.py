@@ -131,7 +131,7 @@ def links_for(names):
         groups[g] = groups.get(g, []) + extra
     out = {}
     for g, members in groups.items():
-        m = [s for s in members if s in names]
+        m = sorted({s for s in members if s in names})
         for a, b in itertools.combinations(m, 2):
             out.setdefault(tuple(sorted((a, b))), set()).add(g)
     pairs = list(ex.EXTRA_LINKS.items()) + [(f"group: {a} / {b}", (a, b))
