@@ -1,0 +1,145 @@
+symbol,sector,source
+AAV,Transportation & Logistics,set100_sectors.csv
+ACE,Energy & Utilities,manual (SET sector)
+ADVANC,Information & Communication Technology,set100_sectors.csv
+AEONTS,Finance & Securities,set100_sectors.csv
+AMATA,Property Development,set100_sectors.csv
+AOT,Transportation & Logistics,set100_sectors.csv
+AP,Property Development,set100_sectors.csv
+AURA,Fashion,set100_sectors.csv
+AWC,Property Development,set100_sectors.csv
+BA,Transportation & Logistics,set100_sectors.csv
+BAM,Finance & Securities,set100_sectors.csv
+BANPU,Energy & Utilities,set100_sectors.csv
+BBL,Banking,set100_sectors.csv
+BCH,Health Care Services,set100_sectors.csv
+BCP,Energy & Utilities,set100_sectors.csv
+BCPG,Energy & Utilities,set100_sectors.csv
+BDMS,Health Care Services,set100_sectors.csv
+BEC,Media & Publishing,manual (SET sector)
+BEM,Transportation & Logistics,set100_sectors.csv
+BGRIM,Energy & Utilities,set100_sectors.csv
+BH,Health Care Services,set100_sectors.csv
+BJC,Commerce,set100_sectors.csv
+BLA,Insurance,set100_sectors.csv
+BPP,Energy & Utilities,manual (SET sector)
+BSRC,Energy & Utilities,manual (SET sector)
+BTG,Food & Beverage,set100_sectors.csv
+BTS,Transportation & Logistics,set100_sectors.csv
+BYD,Finance & Securities,manual (SET sector)
+CBG,Food & Beverage,set100_sectors.csv
+CCET,Electronic Components,set100_sectors.csv
+CENTEL,Tourism & Leisure,set100_sectors.csv
+CHG,Health Care Services,set100_sectors.csv
+CK,Construction Services,set100_sectors.csv
+CKP,Energy & Utilities,manual (SET sector)
+COCOCO,Food & Beverage,manual (SET sector)
+COM7,Commerce,set100_sectors.csv
+CPALL,Commerce,set100_sectors.csv
+CPF,Food & Beverage,set100_sectors.csv
+CPN,Property Development,set100_sectors.csv
+CRC,Commerce,set100_sectors.csv
+DELTA,Electronic Components,set100_sectors.csv
+DOHOME,Commerce,set100_sectors.csv
+DTAC,Information & Communication Technology,manual (SET sector)
+EA,Energy & Utilities,set100_sectors.csv
+EGCO,Energy & Utilities,set100_sectors.csv
+EPG,Construction Materials,ChatGPT report
+ERW,Tourism & Leisure,set100_sectors.csv
+ESSO,Energy & Utilities,manual (SET sector)
+FORTH,Information & Communication Technology,manual (SET sector)
+GFPT,Agribusiness,set100_sectors.csv
+GLOBAL,Commerce,set100_sectors.csv
+GPSC,Energy & Utilities,set100_sectors.csv
+GULF,Energy & Utilities,set100_sectors.csv
+GUNKUL,Energy & Utilities,set100_sectors.csv
+HANA,Electronic Components,set100_sectors.csv
+HMPRO,Commerce,set100_sectors.csv
+ICHI,Food & Beverage,set100_sectors.csv
+INTUCH,Information & Communication Technology,manual (SET sector)
+IRPC,Energy & Utilities,set100_sectors.csv
+ITC,Food & Beverage,manual (SET sector)
+IVL,Petrochemicals & Chemicals,set100_sectors.csv
+JAS,Information & Communication Technology,set100_sectors.csv
+JMART,Information & Communication Technology,set100_sectors.csv
+JMT,Finance & Securities,set100_sectors.csv
+JTS,Information & Communication Technology,set100_sectors.csv
+KBANK,Banking,set100_sectors.csv
+KCE,Electronic Components,set100_sectors.csv
+KEX,Transportation & Logistics,manual (SET sector)
+KKP,Banking,set100_sectors.csv
+KTB,Banking,set100_sectors.csv
+KTC,Finance & Securities,set100_sectors.csv
+LH,Property Development,set100_sectors.csv
+M,Food & Beverage,set100_sectors.csv
+MAJOR,Media & Publishing,manual (SET sector)
+MBK,Property Development,ChatGPT report
+MEGA,Commerce,set100_sectors.csv
+MINT,Tourism & Leisure,set100_sectors.csv
+MOSHI,Commerce,set100_sectors.csv
+MRDIYT,Commerce,manual (SET sector)
+MTC,Finance & Securities,set100_sectors.csv
+NEX,Automotive,manual (SET sector)
+NRF,Food & Beverage,manual (SET sector)
+ONEE,Media & Publishing,manual (SET sector)
+OR,Energy & Utilities,set100_sectors.csv
+ORI,Property Development,ChatGPT report
+OSP,Food & Beverage,set100_sectors.csv
+PLANB,Media & Publishing,set100_sectors.csv
+PR9,Health Care Services,set100_sectors.csv
+PRM,Transportation & Logistics,set100_sectors.csv
+PSL,Transportation & Logistics,ChatGPT report
+PTG,Energy & Utilities,set100_sectors.csv
+PTL,Packaging,manual (SET sector)
+PTT,Energy & Utilities,set100_sectors.csv
+PTTEP,Energy & Utilities,set100_sectors.csv
+PTTGC,Petrochemicals & Chemicals,set100_sectors.csv
+QH,Property Development,set100_sectors.csv
+RATCH,Energy & Utilities,set100_sectors.csv
+RBF,Food & Beverage,manual (SET sector)
+RCL,Transportation & Logistics,set100_sectors.csv
+RS,Media & Publishing,manual (SET sector)
+SABUY,Information & Communication Technology,manual (SET sector)
+SAPPE,Food & Beverage,manual (SET sector)
+SAWAD,Finance & Securities,set100_sectors.csv
+SCB,Banking,set100_sectors.csv
+SCC,Construction Materials,set100_sectors.csv
+SCGP,Packaging,set100_sectors.csv
+SINGER,Commerce,ChatGPT report
+SIRI,Property Development,set100_sectors.csv
+SISB,Professional Services,set100_sectors.csv
+SJWD,Transportation & Logistics,set100_sectors.csv
+SKY,Information & Communication Technology,ChatGPT report
+SNNP,Food & Beverage,manual (SET sector)
+SPALI,Property Development,set100_sectors.csv
+SPRC,Energy & Utilities,set100_sectors.csv
+STA,Agribusiness,set100_sectors.csv
+STARK,Industrial Materials & Machinery,manual (SET sector)
+STEC,Construction Services,manual (SET sector)
+STECON,Construction Services,set100_sectors.csv
+STGT,Personal Products & Pharmaceuticals,set100_sectors.csv
+SUPER,Energy & Utilities,ChatGPT report
+SYNEX,Information & Communication Technology,manual (SET sector)
+TASCO,Construction Materials,set100_sectors.csv
+TCAP,Banking,set100_sectors.csv
+TFG,Food & Beverage,set100_sectors.csv
+THAI,Transportation & Logistics,manual (SET sector)
+THANI,Finance & Securities,manual (SET sector)
+THCOM,Information & Communication Technology,manual (SET sector)
+THG,Health Care Services,ChatGPT report
+TIDLOR,Finance & Securities,set100_sectors.csv
+TIPH,Insurance,manual (SET sector)
+TISCO,Banking,set100_sectors.csv
+TKN,Food & Beverage,manual (SET sector)
+TLI,Insurance,set100_sectors.csv
+TOA,Construction Materials,set100_sectors.csv
+TOP,Energy & Utilities,set100_sectors.csv
+TQM,Insurance,manual (SET sector)
+TRUE,Information & Communication Technology,set100_sectors.csv
+TTA,Transportation & Logistics,manual (SET sector)
+TTB,Banking,set100_sectors.csv
+TU,Food & Beverage,set100_sectors.csv
+TVO,Food & Beverage,manual (SET sector)
+VGI,Media & Publishing,set100_sectors.csv
+WHA,Property Development,set100_sectors.csv
+WHAUP,Energy & Utilities,ChatGPT report
