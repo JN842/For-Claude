@@ -51,6 +51,17 @@ HIST = json.load(open(OUT_DIR / "set100_history.json"))
 SECTOR = pd.read_csv(OUT_DIR / "set100_sectors_all.csv").set_index("symbol").sector.to_dict()
 GPT_FILE = OUT_DIR / "gpt_report_data.json"
 EXCLUDE = {"EA", "BCPG", "PRM"}
+# "ours": our sector map, no extra exclusions.  "report": the per-period sectors
+# from ChatGPT's reproduction bundle and BANPU excluded in 2026Q3, as its README says.
+SETUP = {"sectors": "ours"}
+ROSTER_SECTORS = json.load(open(OUT_DIR / "gpt_rosters.json"))
+EXTRA_EXCLUDE = {"2026Q3": {"BANPU"}}
+
+
+def sector_of(q, t):
+    if SETUP["sectors"] == "report":
+        return ROSTER_SECTORS[qp.period_of(q)].get(t)
+    return SECTOR.get(t)
 QUARTERS = pd.date_range("2022-07-01", "2026-10-01", freq="QS")
 LEARN_END = pd.Timestamp("2025-01-01")
 AS_OF = pd.Timestamp("2026-11-27")
@@ -70,6 +81,7 @@ OPEN = pd.read_csv(OUT_DIR / "fsr_open.csv", index_col=0, parse_dates=True) \
 RAW_OPEN = OPEN.copy()
 OPEN = OPEN.fillna(CLOSE)
 IDX = CLOSE.index
+GAP = np.r_[1, np.diff(IDX.values).astype("timedelta64[D]").astype(int)]
 LC = np.log(CLOSE)
 C_ARR = {c: CLOSE[c].values for c in CLOSE}
 O_ARR = {c: OPEN[c].values for c in OPEN}
@@ -89,7 +101,8 @@ def universe(q, i0):
     mem = HIST[qp.period_of(q)]
     ok = []
     for m in sorted(set(mem)):
-        if m in EXCLUDE or m not in CLOSE:
+        if m in EXCLUDE or m not in CLOSE or (
+                SETUP["sectors"] == "report" and m in EXTRA_EXCLUDE.get(f"{q.year}Q{q.quarter}", ())):
             continue
         c = RAW_CLOSE[m].values[i0 - 502:i0]
         o = RAW_OPEN[m].values[i0 - 502:i0]
@@ -101,10 +114,10 @@ def universe(q, i0):
     return ok
 
 
-def sector_pairs(names):
+def sector_pairs(names, q):
     out = []
     for a, b in itertools.combinations(sorted(names), 2):
-        if SECTOR.get(a) == SECTOR.get(b):
+        if sector_of(q, a) is not None and sector_of(q, a) == sector_of(q, b):
             out.append((a, b))
     return out
 
@@ -169,31 +182,41 @@ def simulate(a, b, t0, t1, s, mu, sd, bet, cfg, fill):
     qa = qb = 0.0
     ent = 0
     net = 0.0
-    cost, bday = cfg["cost"], cfg["borrow"] / 252
+    cost, rate = cfg["cost"], cfg["borrow"]
+    rearm = cfg.get("rearm")
+    armed = True
     for k in range(n):
         t = t0 + k
         pa, pb = ca[t], cb[t]
         if not (pa == pa and pb == pb):
             continue
+        if pos != 0 and k > ent:       # borrow on the previous close's short value, calendar days
+            bor = rate * GAP[t] / 365 * (abs(qa * ca[t - 1]) if qa < 0 else abs(qb * cb[t - 1]))
+        else:
+            bor = 0.0
+        if pend is not None and pend[0] == "in" and k == n - 1:
+            pend = None                # no new fills on the final session
         if pend is not None:
             fa, fb = fa_arr[t], fb_arr[t]
             if pend[0] == "in":
                 d = pend[1]
-                qa, qb = d * 0.5 / fa, -d * 0.5 / fb
-                g = -cost + qa * (pa - fa) + qb * (pb - fb) \
-                    - bday * (abs(qa * pa) if qa < 0 else abs(qb * pb))
+                if fill == "open":     # sized on the signal-day closes, filled at the open
+                    qa, qb = d * 0.5 / ca[t - 1], -d * 0.5 / cb[t - 1]
+                else:
+                    qa, qb = d * 0.5 / fa, -d * 0.5 / fb
+                g = -cost * (abs(qa * fa) + abs(qb * fb)) + qa * (pa - fa) + qb * (pb - fb)
                 pos, ent, net = d, k, g
+                armed = False
                 pnl[k] += g
             else:
                 g = qa * (fa - ca[t - 1]) + qb * (fb - cb[t - 1]) \
-                    - cost * (abs(qa * fa) + abs(qb * fb))
+                    - cost * (abs(qa * fa) + abs(qb * fb)) - bor
                 pnl[k] += g
                 deals.append((t0 + ent, t, net + g, pend[1]))
                 pos = 0
             pend = None
         elif pos != 0:
-            g = qa * (pa - ca[t - 1]) + qb * (pb - cb[t - 1]) \
-                - bday * (abs(qa * pa) if qa < 0 else abs(qb * pb))
+            g = qa * (pa - ca[t - 1]) + qb * (pb - cb[t - 1]) - bor
             pnl[k] += g
             net += g
         if k == n - 1:
@@ -207,7 +230,9 @@ def simulate(a, b, t0, t1, s, mu, sd, bet, cfg, fill):
             continue
         z = (s[k] - mu[k]) / sd[k]
         if pos == 0:
-            if cfg["entry"] <= abs(z) < cfg["stop"]:
+            if rearm is not None and not armed and abs(z) <= rearm:
+                armed = True
+            if (rearm is None or armed) and cfg["entry"] <= abs(z) < cfg["stop"]:
                 pend = ("in", -1 if z > 0 else 1)
         else:
             if pos * z >= -cfg["target"]:
@@ -272,8 +297,10 @@ def run_quarter(args):
     q, cfg = args
     i0, i1 = quarter_bounds(q)
     names = universe(q, i0)
-    pairs = sector_pairs(names)
+    pairs = sector_pairs(names, q)
     res = [eval_pair(a, b, i0, i1, cfg) for a, b in pairs]
+    for r in res:
+        r["sector"] = sector_of(q, r["a"])
     return q, i0, i1, len(names), res
 
 
@@ -291,8 +318,8 @@ def select(res, min_stat=2.5, use_fold=True, max_stock=2, max_sector=3, rank="sc
     cand = [r for r in res
             if (min_stat is None or (np.isfinite(r["reversion"]) and r["reversion"] >= min_stat))
             and (not use_fold or r["fold_pass"])]
-    key = (lambda r: r["score"]) if rank == "score" else (lambda r: r["reversion"])
-    cand.sort(key=key, reverse=True)
+    key = (lambda r: (-r["score"], r["pair"])) if rank == "score" else (lambda r: (-r["reversion"], r["pair"]))
+    cand.sort(key=key)
     chosen, ns, nsec = [], {}, {}
     for r in cand:
         if len(chosen) >= MAX_SLOTS:
