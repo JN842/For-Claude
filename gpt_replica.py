@@ -53,13 +53,13 @@ GPT_FILE = OUT_DIR / "gpt_report_data.json"
 EXCLUDE = {"EA", "BCPG", "PRM"}
 # "ours": our sector map, no extra exclusions.  "report": the per-period sectors
 # from ChatGPT's reproduction bundle and BANPU excluded in 2026Q3, as its README says.
-SETUP = {"sectors": "ours"}
+SETUP = {"sectors": "ours", "pairs": "sector"}   # pairs: "sector" (same SET sector) or "all"
 ROSTER_SECTORS = json.load(open(OUT_DIR / "gpt_rosters.json"))
 EXTRA_EXCLUDE = {"2026Q3": {"BANPU"}}
 
 
 def sector_of(q, t):
-    if SETUP["sectors"] == "report":
+    if SETUP["sectors"] == "report" and qp.period_of(q) in ROSTER_SECTORS:
         return ROSTER_SECTORS[qp.period_of(q)].get(t)
     return SECTOR.get(t)
 QUARTERS = pd.date_range("2022-07-01", "2026-10-01", freq="QS")
@@ -117,7 +117,7 @@ def universe(q, i0):
 def sector_pairs(names, q):
     out = []
     for a, b in itertools.combinations(sorted(names), 2):
-        if sector_of(q, a) is not None and sector_of(q, a) == sector_of(q, b):
+        if SETUP["pairs"] == "all" or (sector_of(q, a) is not None and sector_of(q, a) == sector_of(q, b)):
             out.append((a, b))
     return out
 
@@ -200,10 +200,15 @@ def simulate(a, b, t0, t1, s, mu, sd, bet, cfg, fill):
             fa, fb = fa_arr[t], fb_arr[t]
             if pend[0] == "in":
                 d = pend[1]
-                if fill == "open":     # sized on the signal-day closes, filled at the open
-                    qa, qb = d * 0.5 / ca[t - 1], -d * 0.5 / cb[t - 1]
+                if cfg.get("legs", "equal") == "beta":   # legs 1/(1+b) and b/(1+b), as the spread
+                    bb = min(max(bet[k - 1] if k > 0 else bet[k], 0.2), 5.0)
+                    wa, wb = 1 / (1 + bb), bb / (1 + bb)
                 else:
-                    qa, qb = d * 0.5 / fa, -d * 0.5 / fb
+                    wa = wb = 0.5
+                if fill == "open":     # sized on the signal-day closes, filled at the open
+                    qa, qb = d * wa / ca[t - 1], -d * wb / cb[t - 1]
+                else:
+                    qa, qb = d * wa / fa, -d * wb / fb
                 g = -cost * (abs(qa * fa) + abs(qb * fb)) + qa * (pa - fa) + qb * (pb - fb)
                 pos, ent, net = d, k, g
                 armed = False
@@ -254,6 +259,14 @@ def eval_pair(a, b, i0, i1, cfg):
     # reversion strength on the 250 days before the quarter
     beta0 = fit_return_beta(a, b, i0, cfg["fit"])
     out["beta"] = beta0
+    # risk of the position per unit gross over the 250 days before the quarter (for inverse-vol sizing)
+    if np.isfinite(beta0) and beta0 > 0:
+        bb = min(max(beta0, 0.2), 5.0)
+        wa, wb = ((1 / (1 + bb), bb / (1 + bb)) if cfg.get("legs", "equal") == "beta" else (0.5, 0.5))
+        x = wa * R_ARR[a][i0 - 250:i0] - wb * R_ARR[b][i0 - 250:i0]
+        out["pos_vol"] = np.nanstd(x)
+    else:
+        out["pos_vol"] = np.nan
     if np.isfinite(beta0):
         s = (L_ARR[a] - beta0 * L_ARR[b])[i0 - 250:i0]
         s = s[np.isfinite(s)]
@@ -269,7 +282,8 @@ def eval_pair(a, b, i0, i1, cfg):
     # validation folds
     folds = []
     ok = True
-    for f0 in (i0 - 2 * cfg["fold"], i0 - cfg["fold"]):
+    nf = cfg.get("nfolds", 2)
+    for f0 in [i0 - j * cfg["fold"] for j in range(nf, 0, -1)]:
         f1 = f0 + cfg["fold"] - 1
         bt, s, mu, sd, bet = band(a, b, f0, cfg, f0, f1)
         if s is None or not bt > 0:
@@ -278,7 +292,7 @@ def eval_pair(a, b, i0, i1, cfg):
         for fill in ("open", "close"):
             p, dl = simulate(a, b, f0, f1, s, mu, sd, bet, cfg, fill)
             folds.append((p.sum(), sharpe(p), len(dl)))
-    if ok and len(folds) == 4:
+    if ok and len(folds) == 2 * nf:
         out["fold_pass"] = all(f[0] > 0 and f[2] >= cfg["min_trades"] for f in folds)
         out["score"] = min(f[1] for f in folds)
     else:
@@ -300,7 +314,8 @@ def run_quarter(args):
     pairs = sector_pairs(names, q)
     res = [eval_pair(a, b, i0, i1, cfg) for a, b in pairs]
     for r in res:
-        r["sector"] = sector_of(q, r["a"])
+        sa, sb = sector_of(q, r["a"]), sector_of(q, r["b"])
+        r["sector"] = sa if sa == sb else "cross: " + " / ".join(sorted([str(sa), str(sb)]))
     return q, i0, i1, len(names), res
 
 
@@ -335,15 +350,21 @@ def select(res, min_stat=2.5, use_fold=True, max_stock=2, max_sector=3, rank="sc
     return chosen
 
 
-def portfolio(run, picker, gross=SLOT_GROSS):
+def portfolio(run, picker, gross=SLOT_GROSS, sizing="equal", cap=2.0):
     """Daily NAV returns over all quarters for a selection rule."""
     rets, counts, names, qret = [], [], [], []
     for q, i0, i1, _, res in run:
         ch = picker(res)
         g = gross(len(ch), len(res)) if callable(gross) else gross
         pnl = np.zeros(i1 - i0 + 1)
-        for r in ch:
-            pnl += g * r["pnl"]
+        if sizing == "invvol" and ch:
+            # same total gross as equal slots; each pair scaled by median risk / its own risk
+            ref = np.nanmedian([r["pos_vol"] for r in res])
+            wts = [min(ref / r["pos_vol"], cap) if r["pos_vol"] > 0 else 1.0 for r in ch]
+        else:
+            wts = [1.0] * len(ch)
+        for r, wt in zip(ch, wts):
+            pnl += g * wt * r["pnl"]
         nav = 1 + np.concatenate([[0], np.cumsum(pnl)])
         rets.append(pd.Series(pnl / nav[:-1], IDX[i0:i1 + 1]))
         counts.append(len(ch))
