@@ -50,7 +50,7 @@ CACHE = OUT_DIR / "wf_returns.pkl"
 def build_returns():
     """Daily NAV returns of every setting over 2021Q3 - 2026Q4."""
     if CACHE.exists():
-        return pd.read_pickle(CACHE)
+        return _labels(pd.read_pickle(CACHE))
     cols, t0 = {}, time.time()
     for rearm, cw, en in itertools.product(REARMS, CWS, ENTRIES):
         run = g.run_config({**g.BASE_CFG, "rearm": rearm, "cw": cw, "entry": en})
@@ -63,11 +63,23 @@ def build_returns():
     R.columns = pd.MultiIndex.from_tuples([("none" if a is None else a, b, c, d) for a, b, c, d in R.columns],
                                           names=["rearm", "cw", "entry", "min_rev"])
     R.to_pickle(CACHE)
+    return _labels(R)
+
+
+def _rl(x):
+    """Re-arm level as a string label ('none' for no rule)."""
+    return "none" if x is None or x == "none" or (isinstance(x, float) and np.isnan(x)) else str(float(x))
+
+
+def _labels(R):
+    R = R.copy()
+    R.columns = pd.MultiIndex.from_tuples([(_rl(a), b, c, d) for a, b, c, d in R.columns],
+                                          names=["rearm", "cw", "entry", "min_rev"])
     return R
 
 
 def key(s):
-    return ("none" if s[0] is None else s[0],) + tuple(s[1:])
+    return (_rl(s[0]),) + tuple(s[1:])
 
 
 def walk(R, lookback=None, top=1, only=None):
@@ -123,7 +135,7 @@ def main():
         "walk-forward · all 360 settings": dict(),
         "walk-forward · last 8 quarters only": dict(lookback=8),
         "walk-forward · top 5 averaged": dict(top=5),
-        "walk-forward · re-arm fixed at 1.0": dict(only=lambda c: c[0] == 1.0),
+        "walk-forward · re-arm fixed at 1.0": dict(only=lambda c: c[0] == "1.0"),
         "walk-forward · no re-arm allowed": dict(only=lambda c: c[0] == "none"),
     }
     for name, kw in variants.items():
