@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>มูลค่าซื้อขาย DR</title>
+<meta name="claude:search" content="A tracker for depositary receipt (DR) trading value on the Thai stock exchange. People paste the daily DR table copied from the exchange website, or upload a CSV, and the page draws a ribbon chart of the top 15 DRs by trading value over time plus a line chart of total DR trading value. Map-legend styling with a pale land background, brown contour axes and a magenta total line. Also known as a rank flow chart, bump chart or stacked ribbon chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm market-data desk, clear and exact.
+   IDEA: a survey map of money flowing through 15 channels, ranks shifting like river braids.
+   PICTURE: the ribbon chart itself, full width, the top 15 DRs braided across the weeks.
+   COLOUR and TYPE: land #fbfbf2, ink #13242e, contour brown axes, magenta route for the total; Overpass + IBM Plex Sans Thai.
+   LAYOUT: modest title and data status, one filter row, ribbon chart, then total line, table, data input. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#ffffff,#122631);--ink:light-dark(#13242e,#e9eee8);--ink2:light-dark(#5a6a72,#93a5ad);
+--grid:light-dark(#e6e4d6,#1f3440);--axis:light-dark(#a8551b,#c77a43);--route:light-dark(#d6127e,#f0479f);--sea:light-dark(#bfe3ee,#173a48);--other:light-dark(#b9bcb3,#4d5e66);
+--c1:light-dark(#257de0,#338ced);--c2:light-dark(#f47230,#e76624);--c3:light-dark(#00b894,#00a888);--c4:light-dark(#f2a600,#d28e05);
+--c5:light-dark(#ee7fac,#e24d8b);--c6:light-dark(#008a17,#0aac23);--c7:light-dark(#6a4ce2,#9887ef);--c8:light-dark(#ec4647,#eb6263);
+--line:light-dark(rgba(19,36,46,.14),rgba(233,238,232,.14))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai","Overpass",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font:800 clamp(28px,4vw,44px)/1.1 "Overpass","IBM Plex Sans Thai",sans-serif;margin:0 0 6px;text-wrap:balance}
+h2{font:700 21px/1.3 "IBM Plex Sans Thai",sans-serif;margin:0 0 4px}
+.sub{color:var(--ink2);margin:0;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:18px 0 8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.seg button{font:inherit;font-size:15px;border:0;background:none;color:var(--ink);padding:0 14px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+.lbl{font-size:14px;color:var(--ink2)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px clamp(12px,2vw,22px);margin-top:16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kpi b{display:block;font:800 clamp(24px,3vw,32px)/1.15 "Overpass",sans-serif;white-space:nowrap}
+.kpi span{font-size:14px;color:var(--ink2)}
+.up{color:light-dark(#006c10,#53c556)}.dn{color:light-dark(#b42318,#ff8a80)}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+#rib{min-height:560px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--ink2);margin:8px 0 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.badge{display:inline-block;background:var(--sea);color:var(--ink);border-radius:8px;padding:2px 10px;font-size:14px;font-weight:600}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 12px;font-size:14px;line-height:1.45;opacity:0;transition:opacity .1s;z-index:9;max-width:260px}
+#tip strong{font:700 17px "Overpass",sans-serif}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+th{font-weight:600;color:var(--ink2);font-size:14px}
+td{font-variant-numeric:tabular-nums}
+textarea,input,select{font:16px/1.4 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+textarea{width:100%;min-height:150px;font-family:ui-monospace,monospace;font-size:14px}
+.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.ghost{background:none;color:var(--ink);border-color:var(--line)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.msg{font-size:14px;color:var(--ink2);min-height:1.4em}
+pre,.scroll{overflow-x:auto}
+ol{padding-left:20px;margin:6px 0}li{margin:3px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>มูลค่าซื้อขาย DR: 15 อันดับแรกเปลี่ยนไปอย่างไร</h1>
+  <p class="sub" id="status">กำลังโหลด…</p>
+  <div class="row">
+    <span class="lbl">ช่วงเวลา</span>
+    <div class="seg" id="rng"><button data-v="1">1 เดือน</button><button data-v="2" aria-pressed="true">2 เดือน</button><button data-v="3">3 เดือน</button><button data-v="0">ทั้งหมด</button></div>
+    <span class="lbl">จัดกลุ่ม</span>
+    <div class="seg" id="per"><button data-v="d">รายวัน</button><button data-v="w" aria-pressed="true">รายสัปดาห์</button></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <h2>Ribbon chart: DR 15 อันดับแรกตามมูลค่าซื้อขาย</h2>
+    <p class="sub" id="ribSub"></p>
+    <div class="fig" id="rib"><svg id="ribS" role="img" aria-label="Ribbon chart อันดับ DR ตามมูลค่าซื้อขาย"></svg></div>
+    <div class="legend" id="leg"></div>
+  </div>
+
+  <div class="card">
+    <h2>มูลค่าการซื้อขายรวมของ DR ทั้งตลาด</h2>
+    <p class="sub" id="lineSub"></p>
+    <div class="fig" id="lin"><svg id="linS" role="img" aria-label="กราฟเส้นมูลค่าซื้อขายรวมของ DR"></svg></div>
+  </div>
+
+  <div class="card">
+    <h2>ตาราง 15 อันดับล่าสุด</h2>
+    <div class="scroll"><table id="tbl"></table></div>
+  </div>
+
+  <div class="card" id="input">
+    <h2>เพิ่มข้อมูล</h2>
+    <div class="grid2">
+      <div>
+        <p class="sub"><b>วิธีที่ 1: คัดลอกตารางจากหน้า SET ทีละวัน</b></p>
+        <ol class="sub">
+          <li>เปิด <a href="https://www.set.or.th/th/market/product/dr/marketdata" style="color:var(--route)">set.or.th › DR › ข้อมูลการซื้อขาย</a> แล้วเลือก "วันที่ซื้อขาย"</li>
+          <li>คลุมตารางทั้งหมด (ทุก DR ไม่ใช่แค่ 15 ตัว เพื่อให้ยอดรวมถูก) แล้ว Copy</li>
+          <li>เลือกวันที่ด้านล่างให้ตรงกัน แล้ววางลงช่องนี้</li>
+        </ol>
+        <div class="row" style="margin:8px 0"><label class="lbl" for="dIn">วันที่ซื้อขาย</label><input type="date" id="dIn"><label class="lbl"><input type="checkbox" id="k1000" checked> มูลค่าหน่วย '000 บาท</label></div>
+        <textarea id="setIn" placeholder="วางตาราง เช่น&#10;NDX01	…	1,234,567	98,765&#10;คอลัมน์แรก = ชื่อ DR, ตัวเลขสุดท้าย = มูลค่า"></textarea>
+        <div class="row"><button class="btn" id="addSet">เพิ่มข้อมูลวันนี้</button></div>
+      </div>
+      <div>
+        <p class="sub"><b>วิธีที่ 2: วางหรืออัปโหลด CSV หลายวันพร้อมกัน</b></p>
+        <p class="sub">3 คอลัมน์: <code>วันที่,ชื่อDR,มูลค่า</code> วันที่เป็น 2026-12-09 หรือ 09/12/2569 ก็ได้ ถ้ามีแถวชื่อ <code>TOTAL</code> จะใช้เป็นยอดรวมทั้งตลาดของวันนั้น</p>
+        <div class="row" style="margin:8px 0"><label class="lbl" for="unit">หน่วยมูลค่า</label><select id="unit"><option value="1">บาท</option><option value="1000">พันบาท</option><option value="1000000">ล้านบาท</option></select><input type="file" id="file" accept=".csv,.tsv,.txt"></div>
+        <textarea id="csvIn" placeholder="2026-12-09,NDX01,123456789&#10;2026-12-09,TOTAL,2345678901"></textarea>
+        <div class="row"><button class="btn" id="addCsv">เพิ่มจาก CSV</button></div>
+      </div>
+    </div>
+    <p class="msg" id="msg" role="status"></p>
+    <div class="row"><button class="btn ghost" id="copy">คัดลอกข้อมูลทั้งหมดเป็น CSV</button><button class="btn ghost" id="sample">โหลดข้อมูลตัวอย่าง</button><button class="btn ghost" id="clear">ล้างข้อมูล</button></div>
+    <p class="sub" style="font-size:14px">ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น กด "คัดลอก…เป็น CSV" เก็บสำรองไว้ แล้ววางกลับในวิธีที่ 2 ได้ทุกเมื่อ</p>
+  </div>
+</div>
+<div id="tip"></div>
+<script>
+{
+const KEY='drRibbon.v1',C=8,TOP=15,GAP=2;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const fmtD=new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short'});
+const fmtFull=new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',year:'2-digit'});
+const mb=v=>(v/1e6).toLocaleString('th-TH',{maximumFractionDigits:v>=1e9?0:1});
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let rows=[],isSample=false,range=2,per='w';
+let st;try{st=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+if(st&&Array.isArray(st.rows)){rows=st.rows;isSample=!!st.sample}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({rows,sample:isSample}))}catch(e){}};
+
+function makeSample(){
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const syms=Array.from({length:22},(_,i)=>'SMPL'+String(i+1).padStart(2,'0'));
+  const base=syms.map((_,i)=>140e6/Math.pow(i+1,.85));
+  const drift=syms.map(()=>(rnd()-.5)*.05);
+  const out=[];const end=new Date();end.setHours(0,0,0,0);
+  const days=[];for(let d=new Date(end);days.length<44;d.setDate(d.getDate()-1)){if(d.getDay()%6)days.unshift(ds(d))}
+  days.forEach((day,t)=>{let tot=0;syms.forEach((s,i)=>{const v=Math.round(base[i]*Math.exp(drift[i]*t)*(.6+rnd()*.8));tot+=v;out.push({d:day,s,v})});
+    out.push({d:day,s:'TOTAL',v:Math.round(tot*1.35)})});
+  return out;
+}
+if(!rows.length){rows=makeSample();isSample=true}
+
+function merge(nw){
+  if(isSample){rows=[];isSample=false}
+  const m=new Map(rows.map(r=>[r.d+'|'+r.s,r]));nw.forEach(r=>m.set(r.d+'|'+r.s,r));
+  rows=[...m.values()];save();render();
+}
+const num=t=>{const x=t.replace(/[,\s]/g,'');return /^-?\d+(\.\d+)?$/.test(x)?parseFloat(x):null};
+function parseDate(t){t=t.trim();let m;
+  if(m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)){let y=+m[1];if(y>2400)y-=543;return ds(new Date(y,m[2]-1,+m[3]))}
+  if(m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/)){let y=+m[3];if(y>2400)y-=543;return ds(new Date(y,m[2]-1,+m[1]))}
+  return null}
+
+$('dIn').value=ds(new Date());
+$('addSet').onclick=()=>{
+  const d=$('dIn').value,mul=$('k1000').checked?1000:1;if(!d){msg('เลือกวันที่ก่อน');return}
+  const out=[];
+  $('setIn').value.split(/\r?\n/).forEach(line=>{
+    const cells=line.split(/\t| {2,}/).map(c=>c.trim()).filter(Boolean);if(cells.length<2)return;
+    const sym=(cells[0].match(/^[A-Z][A-Z0-9]{1,19}/)||[])[0];if(!sym)return;
+    const nums=cells.slice(1).map(num).filter(v=>v!==null);if(!nums.length)return;
+    out.push({d,s:sym,v:nums[nums.length-1]*mul});
+  });
+  if(!out.length){msg('ไม่พบแถวข้อมูล DR ในที่วาง');return}
+  merge(out);$('setIn').value='';msg('เพิ่ม '+out.length+' DR ของวันที่ '+fmtFull.format(pd(d))+' แล้ว');
+};
+function parseCsv(txt){
+  const mul=+$('unit').value,out=[];let bad=0;
+  txt.split(/\r?\n/).forEach(line=>{if(!line.trim())return;
+    const c=line.split(line.includes('\t')?'\t':/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(x=>x.replace(/^"|"$/g,'').trim());
+    const d=parseDate(c[0]||''),v=num(c[2]||'');
+    if(!d||v===null||!c[1]){bad++;return}
+    out.push({d,s:c[1].toUpperCase()==='รวม'?'TOTAL':c[1].toUpperCase(),v:v*mul});
+  });
+  if(!out.length){msg('อ่าน CSV ไม่ได้ ตรวจรูปแบบ วันที่,ชื่อDR,มูลค่า');return}
+  merge(out);msg('เพิ่ม '+out.length+' แถว'+(bad?' (ข้ามแถวที่อ่านไม่ได้ '+bad+' แถว เช่นหัวตาราง)':''));
+}
+$('addCsv').onclick=()=>parseCsv($('csvIn').value);
+$('file').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{parseCsv(t);e.target.value=''})};
+$('copy').onclick=()=>{const t='date,symbol,value_baht\n'+rows.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0).map(r=>r.d+','+r.s+','+r.v).join('\n');
+  navigator.clipboard.writeText(t).then(()=>msg('คัดลอก '+rows.length+' แถวแล้ว'),()=>msg('คัดลอกไม่ได้ในหน้าต่างนี้'))};
+$('sample').onclick=()=>{rows=makeSample();isSample=true;save();render();msg('โหลดข้อมูลตัวอย่าง (สมมติ) แล้ว')};
+$('clear').onclick=()=>{if($('clear').dataset.ok){rows=[];isSample=false;save();render();msg('ล้างข้อมูลแล้ว');delete $('clear').dataset.ok;$('clear').textContent='ล้างข้อมูล'}
+  else{$('clear').dataset.ok=1;$('clear').textContent='กดอีกครั้งเพื่อยืนยันการล้าง';setTimeout(()=>{delete $('clear').dataset.ok;$('clear').textContent='ล้างข้อมูล'},4000)}};
+const msg=t=>$('msg').textContent=t;
+function seg(id,fn){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{$(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));fn(b.dataset.v);render()})}
+seg('rng',v=>range=+v);seg('per',v=>per=v);
+
+let M=null;
+function model(){
+  if(!rows.length)return null;
+  const days=[...new Set(rows.map(r=>r.d))].sort();const last=pd(days[days.length-1]);
+  let from='0000';if(range){const f=new Date(last);f.setMonth(f.getMonth()-range);from=ds(f)}
+  const inR=rows.filter(r=>r.d>from);const dset=[...new Set(inR.map(r=>r.d))].sort();
+  const key=d=>{if(per==='d')return d;const x=pd(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return ds(x)};
+  const P=new Map();
+  dset.forEach(d=>{const k=key(d);if(!P.has(k))P.set(k,{k,days:new Set(),v:new Map(),tot:0,hasTot:false});P.get(k).days.add(d)});
+  const dayTot=new Map(),daySum=new Map();
+  inR.forEach(r=>{if(r.s==='TOTAL'){dayTot.set(r.d,r.v);return}daySum.set(r.d,(daySum.get(r.d)||0)+r.v);
+    const p=P.get(key(r.d));p.v.set(r.s,(p.v.get(r.s)||0)+r.v)});
+  let usedTot=false;
+  const periods=[...P.values()].sort((a,b)=>a.k<b.k?-1:1).map(p=>{const n=p.days.size;let t=0;
+    p.days.forEach(d=>{if(dayTot.has(d)){t+=dayTot.get(d);usedTot=true}else t+=daySum.get(d)||0});
+    const vals=[...p.v].map(([s,v])=>({s,v:v/n})).sort((a,b)=>b.v-a.v);
+    const top=vals.slice(0,TOP);top.forEach((x,i)=>x.r=i+1);
+    return{k:p.k,n,tot:t/n,top,first:[...p.days].sort()[0]}});
+  const totals=new Map();periods.forEach(p=>p.top.forEach(x=>totals.set(x.s,(totals.get(x.s)||0)+x.v)));
+  const colorOrder=[...totals].sort((a,b)=>b[1]-a[1]).slice(0,C).map(x=>x[0]);
+  return{periods,colorOrder,usedTot,ndays:dset.length,from:dset[0],to:dset[dset.length-1]};
+}
+const colOf=s=>{const i=M.colorOrder.indexOf(s);return i<0?'var(--other)':'var(--c'+(i+1)+')'};
+const inkOn=s=>{const i=M.colorOrder.indexOf(s);return i===3||i<0?'#0b0b0b':'#ffffff'};
+const plab=p=>per==='d'?fmtD.format(pd(p.k)):'สัปดาห์ '+fmtD.format(pd(p.k));
+
+const tip=$('tip');
+function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;const w=tip.offsetWidth,h=tip.offsetHeight;
+  let x=e.clientX+14,y=e.clientY+14;if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;tip.style.left=x+'px';tip.style.top=y+'px'}
+const hideTip=()=>tip.style.opacity=0;
+
+function drawRib(){
+  const s=$('ribS'),W=s.clientWidth,H=s.clientHeight;if(!M||!M.periods.length){s.innerHTML='';return}
+  const ps=M.periods,n=ps.length,narrow=W<520;
+  const L=8,R=narrow?62:96,T=10,B=34,pw=W-L-R,ph=H-T-B;
+  const step=n>1?pw/(n-1+.0001):pw;const cw=Math.max(6,Math.min(64,(n>1?pw/n:pw)*.5));
+  const xs=ps.map((_,i)=>n>1?L+i*(pw-cw)/(n-1):L+(pw-cw)/2);
+  const maxSum=Math.max(...ps.map(p=>p.top.reduce((a,x)=>a+x.v,0)));
+  const k=(ph-GAP*(TOP-1))/maxSum;
+  const pos=ps.map(p=>{let y=T;const m=new Map();p.top.forEach(x=>{const h=Math.max(1,x.v*k);m.set(x.s,{y0:y,y1:y+h,x});y+=h+GAP});return m});
+  let rib='',seg='',lab='',ax='';
+  for(let i=0;i<n-1;i++){const a=pos[i],b=pos[i+1],x0=xs[i]+cw,x1=xs[i+1],mx=(x0+x1)/2;
+    a.forEach((A,sym)=>{const Bp=b.get(sym);if(!Bp)return;
+      rib+=`<path data-s="${esc(sym)}" d="M${x0},${A.y0}C${mx},${A.y0} ${mx},${Bp.y0} ${x1},${Bp.y0}L${x1},${Bp.y1}C${mx},${Bp.y1} ${mx},${A.y1} ${x0},${A.y1}Z" style="fill:${colOf(sym)};opacity:.32"/>`})}
+  const every=Math.ceil(n/(narrow?4:Math.max(1,Math.floor(pw/90))));
+  ps.forEach((p,i)=>{pos[i].forEach((P,sym)=>{const h=P.y1-P.y0;
+      seg+=`<rect data-s="${esc(sym)}" data-i="${i}" x="${xs[i]}" y="${P.y0}" width="${cw}" height="${h}" rx="2" style="fill:${colOf(sym)}"/>`;
+      if(cw>=44&&h>=14)lab+=`<text x="${xs[i]+cw/2}" y="${P.y0+h/2+4}" text-anchor="middle" font-size="10.5" font-weight="600" style="fill:${inkOn(sym)}" pointer-events="none">${esc(sym.length>7?sym.slice(0,7):sym)}</text>`});
+    if(i%every===0||i===n-1)ax+=`<text x="${i?xs[i]+cw/2:xs[i]}" y="${H-12}" text-anchor="${i?'middle':'start'}" font-size="12" style="fill:var(--ink2)">${esc(narrow?fmtD.format(pd(p.k)):plab(p))}</text>`});
+  const lastP=pos[n-1];const lx=xs[n-1]+cw+6;let prevY=-99;
+  [...lastP].forEach(([sym,P])=>{let y=Math.max((P.y0+P.y1)/2+4,prevY+13);if(y>H-B+4)return;prevY=y;
+    lab+=`<text x="${lx}" y="${y}" font-size="12" style="fill:var(--ink)">${P.x.r}. ${esc(sym)}</text>`});
+  const smp=isSample?`<text x="${L+6}" y="${H-B+2}" font-size="13" font-weight="700" style="fill:var(--route)">ข้อมูลตัวอย่าง (สมมติ)</text>`:'';
+  s.innerHTML=`<line x1="${L}" x2="${W-R}" y1="${H-B+8}" y2="${H-B+8}" style="stroke:var(--axis)"/><g id="rg">${rib}${seg}</g>${lab}${ax}${smp}`;
+  const g=s.querySelector('#rg');
+  g.onpointermove=e=>{const t=e.target.closest('[data-s]');if(!t){hideTip();return}const sym=t.dataset.s;
+    g.querySelectorAll('[data-s]').forEach(el=>el.style.filter=el.dataset.s===sym?'':'opacity(.25)');
+    let i=t.dataset.i!=null?+t.dataset.i:null;
+    if(i==null){const bx=s.getBoundingClientRect().left;const px=e.clientX-bx;i=xs.reduce((bi,x,j)=>Math.abs(x-px)<Math.abs(xs[bi]-px)?j:bi,0)}
+    const P=pos[i].get(sym);const prev=i>0?pos[i-1].get(sym):null;
+    let ch='';if(P&&i>0){ch=prev?(prev.x.r>P.x.r?`<span>ขึ้น ${prev.x.r-P.x.r} อันดับ</span>`:prev.x.r<P.x.r?`<span>ลง ${P.x.r-prev.x.r} อันดับ</span>`:'อันดับเท่าเดิม'):'เข้า 15 อันดับใหม่'}
+    showTip(e,`<strong>${P?mb(P.x.v)+' ล้านบาท':'ไม่อยู่ใน 15 อันดับ'}</strong>${per==='w'&&P?' /วัน':''}<br>${esc(sym)}${P?' · อันดับ '+P.x.r:''}<br>${esc(plab(ps[i]))}${ch?'<br>'+ch:''}`)};
+  g.onpointerleave=()=>{hideTip();g.querySelectorAll('[data-s]').forEach(el=>el.style.filter='')};
+}
+function drawLine(){
+  const s=$('linS'),W=s.clientWidth,H=s.clientHeight;if(!M||!M.periods.length){s.innerHTML='';return}
+  const ps=M.periods,n=ps.length,narrow=W<520,L=narrow?40:56,R=narrow?16:70,T=18,B=34,pw=W-L-R,ph=H-T-B;
+  const max=Math.max(...ps.map(p=>p.tot))*1.12||1;
+  const nice=m=>{const e=Math.pow(10,Math.floor(Math.log10(m/4)));return[1,2,2.5,5,10].map(x=>x*e).find(x=>m/x<=5)};
+  const tk=nice(max/1e6)*1e6;
+  const X=i=>L+(n>1?i*pw/(n-1):pw/2),Y=v=>T+ph-v/max*ph;
+  let g='';for(let v=0;v<=max;v+=tk)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:${v?'var(--grid)':'var(--axis)'}"/><text x="${L-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" style="fill:var(--ink2)">${(v/1e6).toLocaleString('th-TH')}</text>`;
+  const every=Math.ceil(n/(narrow?4:Math.max(1,Math.floor(pw/80))));
+  ps.forEach((p,i)=>{if(i%every===0||i===n-1)g+=`<text x="${X(i)}" y="${H-12}" text-anchor="middle" font-size="12" style="fill:var(--ink2)">${esc(fmtD.format(pd(p.k)))}</text>`});
+  const d=ps.map((p,i)=>(i?'L':'M')+X(i)+','+Y(p.tot)).join('');
+  const area=d+`L${X(n-1)},${Y(0)}L${X(0)},${Y(0)}Z`;
+  const lp=ps[n-1];
+  s.innerHTML=`${g}<text x="${L}" y="${T-6}" font-size="12" style="fill:var(--ink2)">ล้านบาท${per==='w'?' (เฉลี่ยต่อวัน)':''}</text>
+  <path d="${area}" style="fill:var(--route);opacity:.08"/><path d="${d}" fill="none" stroke-width="2" style="stroke:var(--route)" stroke-linejoin="round"/>
+  <circle cx="${X(n-1)}" cy="${Y(lp.tot)}" r="4.5" style="fill:var(--route);stroke:var(--panel)" stroke-width="2"/>
+  ${narrow?'':`<text x="${X(n-1)+8}" y="${Y(lp.tot)+4}" font-size="13" font-weight="700" style="fill:var(--ink)">${mb(lp.tot)}</text>`}
+  ${isSample?`<text x="${L+8}" y="${T+14}" font-size="13" font-weight="700" style="fill:var(--route)">ข้อมูลตัวอย่าง (สมมติ)</text>`:''}
+  <g id="cx" style="display:none"><line y1="${T}" y2="${T+ph}" style="stroke:var(--ink2)" stroke-dasharray="3 3"/><circle r="5" style="fill:var(--route);stroke:var(--panel)" stroke-width="2"/></g>
+  <rect x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent" id="hit"/>`;
+  const hit=s.querySelector('#hit'),cx=s.querySelector('#cx');
+  hit.onpointermove=e=>{const px=e.clientX-s.getBoundingClientRect().left;const i=Math.max(0,Math.min(n-1,Math.round(n>1?(px-L)/pw*(n-1):0)));
+    cx.style.display='';cx.querySelector('line').setAttribute('x1',X(i));cx.querySelector('line').setAttribute('x2',X(i));
+    const c=cx.querySelector('circle');c.setAttribute('cx',X(i));c.setAttribute('cy',Y(ps[i].tot));
+    const pv=i?ps[i-1].tot:null,ch=pv?((ps[i].tot/pv-1)*100):null;
+    showTip(e,`<strong>${mb(ps[i].tot)} ล้านบาท</strong>${per==='w'?' /วัน':''}<br>${esc(plab(ps[i]))}${per==='w'?' ('+ps[i].n+' วันทำการ)':''}${ch!=null?`<br>${ch>=0?'+':''}${ch.toFixed(1)}% จากช่วงก่อน`:''}`)};
+  hit.onpointerleave=()=>{cx.style.display='none';hideTip()};
+}
+function render(){
+  M=model();
+  if(!M||!M.periods.length){$('status').textContent='ยังไม่มีข้อมูล เพิ่มข้อมูลด้านล่าง';$('kpis').innerHTML='';$('tbl').innerHTML='';$('leg').innerHTML='';$('ribSub').textContent='';$('lineSub').textContent='';drawRib();drawLine();return}
+  const ps=M.periods,f=ps[0],l=ps[ps.length-1];
+  $('status').innerHTML=(isSample?'<span class="badge">ข้อมูลตัวอย่าง (สมมติ) ไม่ใช่ข้อมูลจริง</span> ':'')+esc(`${fmtFull.format(pd(M.from))} – ${fmtFull.format(pd(M.to))} · ${M.ndays} วันทำการ · ที่มา: ตารางข้อมูลการซื้อขาย DR ของ SET ที่วางไว้`);
+  const ch=f.tot?(l.tot/f.tot-1)*100:0,lead=l.top[0];
+  const unit=per==='w'?'ล้านบาท/วัน (สัปดาห์ล่าสุด)':'ล้านบาท (วันล่าสุด)';
+  $('kpis').innerHTML=`<div class="kpi"><span>มูลค่ารวม DR ล่าสุด</span><b>${mb(l.tot)}</b><span>${unit}</span></div>
+  <div class="kpi"><span>เทียบกับต้นช่วง</span><b class="${ch>=0?'up':'dn'}">${ch>=0?'▲ +':'▼ '}${ch.toFixed(1)}%</b><span>จาก ${mb(f.tot)} ล้านบาท</span></div>
+  <div class="kpi"><span>อันดับ 1 ล่าสุด</span><b>${lead?esc(lead.s):'-'}</b><span>${lead?mb(lead.v)+' ล้านบาท · '+(l.tot?(lead.v/l.tot*100).toFixed(1):0)+'% ของตลาด DR':''}</span></div>`;
+  $('ribSub').textContent=`แท่งแต่ละช่วงเรียงมากไปน้อยจากบนลงล่าง ความสูง = มูลค่าซื้อขาย${per==='w'?'เฉลี่ยต่อวันของสัปดาห์':''} แถบเชื่อมแสดงว่า DR ตัวเดียวกันขึ้นหรือลงอันดับ ชี้ที่แถบเพื่อดูตัวเลข`;
+  $('lineSub').textContent=(M.usedTot?'ใช้ยอดรวมจากแถว TOTAL':'รวมมูลค่าทุก DR ที่วางไว้ในแต่ละวัน')+(per==='w'?' · รายสัปดาห์แสดงค่าเฉลี่ยต่อวันทำการ':'');
+  $('leg').innerHTML=M.colorOrder.map((s,i)=>`<span><i style="background:var(--c${i+1})"></i>${esc(s)}</span>`).join('')+`<span><i style="background:var(--other)"></i>DR อื่นที่เคยติด 15 อันดับ</span>`;
+  const fr=new Map(f.top.map(x=>[x.s,x]));
+  $('tbl').innerHTML=`<thead><tr><th>อันดับ</th><th>DR</th><th>มูลค่า (ล้านบาท${per==='w'?'/วัน':''})</th><th>% ของตลาด DR</th><th>อันดับต้นช่วง</th><th>เปลี่ยน</th></tr></thead><tbody>`+
+    l.top.map(x=>{const o=fr.get(x.s);const dv=o?o.r-x.r:null;
+      return`<tr><td>${x.r}</td><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:${colOf(x.s)}"></i>${esc(x.s)}</td><td>${mb(x.v)}</td><td>${l.tot?(x.v/l.tot*100).toFixed(1):'-'}%</td><td>${o?o.r:'นอก 15'}</td><td class="${dv>0?'up':dv<0?'dn':''}">${dv==null?'ใหม่':dv>0?'▲ '+dv:dv<0?'▼ '+(-dv):'–'}</td></tr>`}).join('')+'</tbody>';
+  drawRib();drawLine();
+}
+const ro=new ResizeObserver(()=>{drawRib();drawLine()});ro.observe($('rib'));ro.observe($('lin'));
+render();
+}
+</script>
+</body>
+</html>
