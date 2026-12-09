@@ -1,0 +1,47 @@
+{
+ "quarter": "2026Q4",
+ "data_through": "2026-09-30",
+ "picked_at": "2026-12-09T11:26+07:00",
+ "spec": "cd0cc99d2180",
+ "universe": 91,
+ "candidates": 284,
+ "passed_screens": 4,
+ "pairs": [
+  {
+   "pair": "QH/WHA",
+   "a": "QH",
+   "b": "WHA",
+   "sector": "Property Development",
+   "beta": 0.2817,
+   "reversion_t": 3.97,
+   "fold_score": 1.13
+  },
+  {
+   "pair": "BBL/TTB",
+   "a": "BBL",
+   "b": "TTB",
+   "sector": "Banking",
+   "beta": 0.4189,
+   "reversion_t": 2.77,
+   "fold_score": 0.753
+  },
+  {
+   "pair": "QH/SIRI",
+   "a": "QH",
+   "b": "SIRI",
+   "sector": "Property Development",
+   "beta": 0.3794,
+   "reversion_t": 2.86,
+   "fold_score": 0.467
+  },
+  {
+   "pair": "GPSC/WHAUP",
+   "a": "GPSC",
+   "b": "WHAUP",
+   "sector": "Energy & Utilities",
+   "beta": 0.5164,
+   "reversion_t": 2.86,
+   "fold_score": 0.408
+  }
+ ]
+}

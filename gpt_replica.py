@@ -73,20 +73,25 @@ SLOT_GROSS, MAX_SLOTS = 0.10, 10
 # ---------------------------------------------------------------------------
 # data (module level so forked workers share it)
 # ---------------------------------------------------------------------------
-CLOSE = pd.read_csv(OUT_DIR / "fsr_prices.csv", index_col=0, parse_dates=True)
-RAW_CLOSE = CLOSE.copy()
-CLOSE = CLOSE.ffill(limit=5)
-OPEN = pd.read_csv(OUT_DIR / "fsr_open.csv", index_col=0, parse_dates=True) \
-    .reindex(index=CLOSE.index, columns=CLOSE.columns)
-RAW_OPEN = OPEN.copy()
-OPEN = OPEN.fillna(CLOSE)
-IDX = CLOSE.index
-GAP = np.r_[1, np.diff(IDX.values).astype("timedelta64[D]").astype(int)]
-LC = np.log(CLOSE)
-C_ARR = {c: CLOSE[c].values for c in CLOSE}
-O_ARR = {c: OPEN[c].values for c in OPEN}
-L_ARR = {c: LC[c].values for c in LC}
-R_ARR = {c: np.diff(L_ARR[c], prepend=np.nan) for c in LC}
+def load_prices(close, open_):
+    """Set the module-level price arrays (also used by paper_trade.py with fresh data)."""
+    global CLOSE, RAW_CLOSE, OPEN, RAW_OPEN, IDX, GAP, LC, C_ARR, O_ARR, L_ARR, R_ARR
+    RAW_CLOSE = close.copy()
+    CLOSE = close.ffill(limit=5)
+    OPEN = open_.reindex(index=CLOSE.index, columns=CLOSE.columns)
+    RAW_OPEN = OPEN.copy()
+    OPEN = OPEN.fillna(CLOSE)
+    IDX = CLOSE.index
+    GAP = np.r_[1, np.diff(IDX.values).astype("timedelta64[D]").astype(int)]
+    LC = np.log(CLOSE)
+    C_ARR = {c: CLOSE[c].values for c in CLOSE}
+    O_ARR = {c: OPEN[c].values for c in OPEN}
+    L_ARR = {c: LC[c].values for c in LC}
+    R_ARR = {c: np.diff(L_ARR[c], prepend=np.nan) for c in LC}
+
+
+load_prices(pd.read_csv(OUT_DIR / "fsr_prices.csv", index_col=0, parse_dates=True),
+            pd.read_csv(OUT_DIR / "fsr_open.csv", index_col=0, parse_dates=True))
 
 
 def quarter_bounds(q):
@@ -171,8 +176,14 @@ def band(a, b, e, cfg, t0, t1):
     return beta, s, mu, sd, np.full(len(s), beta)
 
 
-def simulate(a, b, t0, t1, s, mu, sd, bet, cfg, fill):
-    """Daily P&L per unit of gross over days t0..t1, and closed deals."""
+def simulate(a, b, t0, t1, s, mu, sd, bet, cfg, fill, state=None):
+    """Daily P&L per unit of gross over days t0..t1, and closed deals.
+
+    With a dict as `state` (live paper trading), day t1 is not treated as the
+    quarter end unless state["quarter_end"] is true; the open position, the
+    order for the next session and the last z are written into `state`.
+    """
+    live = state is not None and not state.get("quarter_end", False)
     ca, cb = C_ARR[a], C_ARR[b]
     fa_arr, fb_arr = (O_ARR[a], O_ARR[b]) if fill == "open" else (ca, cb)
     n = t1 - t0 + 1
@@ -194,7 +205,7 @@ def simulate(a, b, t0, t1, s, mu, sd, bet, cfg, fill):
             bor = rate * GAP[t] / 365 * (abs(qa * ca[t - 1]) if qa < 0 else abs(qb * cb[t - 1]))
         else:
             bor = 0.0
-        if pend is not None and pend[0] == "in" and k == n - 1:
+        if pend is not None and pend[0] == "in" and k == n - 1 and not live:
             pend = None                # no new fills on the final session
         if pend is not None:
             fa, fb = fa_arr[t], fb_arr[t]
@@ -224,7 +235,7 @@ def simulate(a, b, t0, t1, s, mu, sd, bet, cfg, fill):
             g = qa * (pa - ca[t - 1]) + qb * (pb - cb[t - 1]) - bor
             pnl[k] += g
             net += g
-        if k == n - 1:
+        if k == n - 1 and not live:
             if pos != 0:
                 g = -cost * (abs(qa * pa) + abs(qb * pb))
                 pnl[k] += g
@@ -246,6 +257,11 @@ def simulate(a, b, t0, t1, s, mu, sd, bet, cfg, fill):
                 pend = ("out", "stop")
             elif k - ent >= cfg["hold"] - 1:       # report: exit signal 19 days after entry
                 pend = ("out", "time")
+    if state is not None:
+        last = n - 1
+        zl = (s[last] - mu[last]) / sd[last] if sd[last] > 0 else np.nan
+        state.update(pos=pos, qa=qa, qb=qb, entry_k=ent if pos else None, pend=pend, z=zl,
+                     armed=armed, net_open=net if pos else 0.0)
     return pnl, deals
 
 
