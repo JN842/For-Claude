@@ -83,8 +83,11 @@ def index_flow(market, before, after, aum, *, free_float=False, last_reset=None,
     ``last_reset``  the same table at the previous cap reset.  Without it the
                     old weights are taken as freshly capped, which hides all
                     flow that comes from the cap.
-    ``cap_date``    the table whose prices set the new cap, if SET fixes the
-                    factors before the trade date.  Default: ``market``.
+    ``cap_date``    the table whose prices set the new cap.  SET does not publish
+                    the day; closes two sessions before the last session of the
+                    quarter reproduce the DELTA weight of SET50 funds within
+                    0.1 point in all six quarters to September 2026.
+                    Default: ``market``.
     """
     old_table = market if last_reset is None else last_reset
     new_table = market if cap_date is None else cap_date

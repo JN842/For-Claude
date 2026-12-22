@@ -8,11 +8,16 @@ BASE_URL = "http://172.16.8.98/api/corporateaction"
 DATE_COLUMNS = ["announceDate", "xDate", "paymentDate", "recordDate", "boardDate"]
 
 
-def get_dividend(symbol, token, base_url=BASE_URL, timeout=20):
-    """All XD rows for one symbol, dates converted to Bangkok calendar dates."""
+def _bearer(token):
+    """Authorization header value; accepts the token with or without "Bearer"."""
     token = str(token).strip()
     if token.lower().startswith("bearer "):
         token = token[7:].strip()
+    return f"Bearer {token}"
+
+
+def get_dividend(symbol, token, base_url=BASE_URL, timeout=20):
+    """All XD rows for one symbol, dates converted to Bangkok calendar dates."""
     response = requests.get(
         f"{base_url}/{symbol.upper()}/XD",
         params={
@@ -21,7 +26,7 @@ def get_dividend(symbol, token, base_url=BASE_URL, timeout=20):
             "displayType": "selectedSymbol",
             "securityType": "",
         },
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": _bearer(token)},
         timeout=timeout,
     )
     response.raise_for_status()

@@ -13,6 +13,9 @@ calendar spread) ตาม membership scenario ที่ user กำหนด �
 | `fund_api.py` | ดึงข้อมูลกองทุนรวมจาก SEC Open API V2 |
 | `fund_universe.py` | แยกกองทุน passive/active ตามดัชนี SET และรวม AUM |
 | `rebalance_flow.py` | คำนวณเงินซื้อ/ขายรายหุ้นเมื่อกองดัชนีปรับพอร์ต (รวม cap 10%) |
+| `market_data.py` | ดึงราคา มูลค่าซื้อขาย และจำนวนหุ้นรายวัน จาก Yahoo หรือ API ภายใน |
+| `rebalance_backtest.py` | ทดสอบว่าราคาหุ้นเข้า/ออกดัชนีเปลี่ยนตาม flow หรือไม่ |
+| `index_reviews.csv` | รายชื่อเข้า/ออก วันประกาศ และ AUM กอง passive ทุกรอบตั้งแต่ ก.ค. 2021 |
 
 ## หลักการของโมเดล
 
@@ -291,12 +294,69 @@ total, by_index = rebalance_flow(
 - Cap 10% ต่อหุ้นปรับ**ทุกไตรมาส** (ตั้งแต่ ก.ค. 2025) ส่วนเกินกระจายตามสัดส่วนและทำซ้ำ
   จนไม่มีตัวไหนเกิน ระหว่างไตรมาสน้ำหนักลอยตามราคา รอบ เม.ย./ต.ค. จึงมี flow แม้รายชื่อไม่เปลี่ยน
 - ไม่ส่ง `last_reset` จะไม่เห็น flow จาก cap (โค้ดเตือน)
-- เอกสารของ SET ไม่ระบุว่าใช้ราคาวันไหนตั้ง cap ค่าเริ่มต้นคือวันเทรด ถ้ารู้วันจริงส่งผ่าน `cap_date`
+- เอกสารของ SET ไม่ระบุว่าใช้ราคาวันไหนตั้ง cap แต่ราคาปิด **2 วันทำการก่อนวันทำการสุดท้ายของไตรมาส**
+  ให้น้ำหนัก DELTA ตรงกับกอง SET50 จริงทั้ง 6 ไตรมาสถึง ก.ย. 2026 (คลาดไม่เกิน 0.1 จุด)
+  ส่งตารางของวันนั้นผ่าน `cap_date` ถ้าไม่ส่งจะใช้ราคาวันเทรด
 - รอบก่อน ก.ค. 2025 ไม่มี cap ให้ส่ง `cap=1`
 - `change`: `IN`, `OUT`, `CAP` (ติดเพดานก่อนหรือหลังปรับ), `FF` (free float เปลี่ยน),
   `STAY` (ขยับเพื่อให้ผลรวมครบ 100%)
 - `FUND_PARTICIPATION` = สัดส่วนที่กองใกล้ดัชนีเทรดตามจริง วัดจากพอร์ตรายไตรมาส 5 รอบ
   (ก.ค. 2024 – ก.ค. 2026) กลุ่ม AIA แกว่งมาก (−0.1 ถึง 0.6) ให้ถือเป็นค่าหยาบ
+
+## ราคารายวัน (`market_data.py`)
+
+สองแหล่งให้ตารางหน้าตาเดียวกัน: `symbol, date, close, adj_close, value, shares`
+
+```python
+from market_data import fetch_market, internal_daily, internal_endpoints
+from rebalance_backtest import load_reviews, run_backtest
+
+reviews = load_reviews()
+symbols = sorted(set().union(*reviews["members"], *reviews["removed"]))
+market, log = fetch_market(symbols, "2020-12-01", "2026-12-21")     # Yahoo ราว 15 วินาที
+
+result = run_backtest(market, reviews, exclude=["BANPU", "EA"],
+                      output="fund_universe_output/rebalance_backtest.xlsx")
+```
+
+API ภายใน (ต้องรันบนเครื่องที่ต่อ 172.16.8.98 ได้) **ยังไม่เคยทดสอบกับของจริง และต้องเติม path เอง**:
+
+```python
+internal_endpoints(token, contains="price")     # หา path จากเอกสาร Swagger ของ API
+
+market, log = fetch_market(
+    symbols, "2020-12-01", "2026-12-21", fetch_one=internal_daily, token=token,
+    url="http://172.16.8.98/api/<path>/{symbol}",
+    params={"beginDate": "{start}", "endDate": "{end}"},
+    fields={"value": "ชื่อฟิลด์มูลค่าซื้อขาย"},      # เฉพาะตัวที่โค้ดหาเองไม่เจอ
+)
+```
+
+ถ้า API ไม่มีราคาปรับปันผล ให้เติม `market["adj_close"] = market["close"]` ก่อนส่งเข้า backtest
+
+ข้อจำกัดของ Yahoo:
+- ไม่มีหุ้นที่เพิกถอนหรือเปลี่ยนชื่อ (INTUCH, DTAC, ESSO/BSRC, KEX, SABUY, STARK, STEC, THCOM) และไม่มี
+  ประวัติก่อนปรับโครงสร้างของ GULF, SCB, TIDLOR
+- `value` = ราคาปิด × volume ไม่ใช่มูลค่าซื้อขายจริง
+- 40 วัน (ส่วนใหญ่ มี.ค.–ต.ค. 2024) เป็นราคาซ้ำของวันก่อน `drop_stale_days` ตัดออกให้
+- BANPU และ EA จำนวนหุ้นไม่ตรงกับราคา ใช้ผลตอบแทนได้ แต่ใช้คำนวณ flow และ ADV ไม่ได้
+
+## Backtest รอบปรับดัชนี (`rebalance_backtest.py`)
+
+ผลตอบแทนเทียบกับค่าเฉลี่ยเท่ากันของหุ้น SET50 ที่อยู่ต่อ
+
+| ช่วง | จาก → ถึง |
+|---|---|
+| `BEFORE` | 20 วันทำการก่อนประกาศ → วันประกาศ |
+| `JUMP` | วันประกาศ → วันทำการถัดไป (ประกาศหลังตลาดปิด จึงซื้อไม่ทัน) |
+| `RUN` | วันถัดจากประกาศ → วันเทรดของกองดัชนี |
+| `AFTER_5/20/60` | วันเทรด → 5/20/60 วันทำการถัดไป |
+
+- `t` คิดจากค่าเฉลี่ยต่อรอบ ไม่ใช่ต่อหุ้น เพราะหุ้นในรอบเดียวกันขยับพร้อมกัน
+- `flow_size` ถามว่าในฝั่งเดียวกัน หุ้นที่ flow มากกว่าขยับมากกว่าหรือไม่ (1 = ตาม square-root law, 0 = ไม่เกี่ยว)
+- `index_reviews.csv`: รอบ 2023H1–2026H1 จากเอกสารของ SET, รอบก่อนหน้าย้อนจากรายชื่อเข้า/ออกในข่าว,
+  2026H2 จากพอร์ตกองทุน ไม่รวมการเปลี่ยนตัวระหว่างรอบ (เช่น VGI แทน INTUCH) SET100 มีตั้งแต่ 2023H1
+  AUM รวมกองที่ตามดัชนี FF
 
 ## Tests
 
