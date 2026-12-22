@@ -1,4 +1,5 @@
 __pycache__/
 .pytest_cache/
 dividend_model_output/
+fund_universe_output/
 *.ipynb_checkpoints

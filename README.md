@@ -10,6 +10,8 @@ calendar spread) ตาม membership scenario ที่ user กำหนด �
 | `dividend_model.py` | เตรียมข้อมูล API, หา *slot* ของแต่ละหุ้น, สร้าง event CONFIRMED/FORECAST |
 | `set50.py` | วันหมดอายุสัญญา, membership รายครึ่งปี, ปันผลต่อสัญญา |
 | `dividend_run.py` | snapshot รายวัน → Excel และ backtest |
+| `fund_api.py` | ดึงข้อมูลกองทุนรวมจาก SEC Open API V2 |
+| `fund_universe.py` | แยกกองทุน passive/active ตามดัชนี SET และรวม AUM |
 
 ## หลักการของโมเดล
 
@@ -217,6 +219,42 @@ run_snapshot(..., params=params)
   = จุดดัชนี
 - **Monitor**: Div pts, Fair (Rf) = S(1+r_f·t) − D, Fair (Borrow) = S(1+r_b·t) − D
   และตาราง calendar spread (ไกล − ใกล้) ทั้ง bid/ask/mid/fair
+
+## กองทุนที่ต้องซื้อขายตอน index rebalance
+
+ขั้นแรกของ backtest index rebalance: หาว่ากองไหนอ้างอิง SET50/SET50FF/SET100/...
+และมี AUM เท่าไร ณ วันที่กำหนด
+
+ขอ subscription key ฟรีที่ <https://secopendata.sec.or.th> (Profile >
+Subscriptions > Subscribe) แล้วตั้งเป็น environment variable `SEC_API_KEY`
+
+```python
+from fund_api import SecClient
+from fund_universe import run_universe
+
+universe = run_universe(SecClient(), as_of="2026-12-15")
+print(universe["path"])
+display(universe["summary"])        # AUM (ล้านบาท) ต่อดัชนีต่อกลุ่ม
+display(universe["style_check"])    # ตรวจว่ารหัส management_style แปลว่าอะไร
+```
+
+| กลุ่ม | ความหมาย |
+|---|---|
+| `PASSIVE` | benchmark เดียวเป็นดัชนี SET, ชื่อและ management_style บอกว่าเป็นกองดัชนี |
+| `ACTIVE` | benchmark เป็นดัชนี SET แต่ไม่มีสัญญาณว่าเป็น passive |
+| `REVIEW` | สัญญาณขัดกัน หลาย benchmark หรือเป็น enhanced index |
+| `FEEDER` | ลงทุนผ่านกองอื่น ไม่นับ AUM ซ้ำ |
+| `OUT` | ไม่มี benchmark ในตระกูล SET |
+
+- ข้อมูลเป็น point-in-time: กองที่ปิดไปแล้วยังถูกนับในวันที่กองยังอยู่ และใช้
+  benchmark ที่มีผล ณ วันนั้น ถ้าประวัติ benchmark ย้อนไปไม่ถึง จะใช้ค่าแรกสุดที่มี
+  และตั้ง `benchmark_backfilled = True`
+- `active_share(portfolio, weights)` เทียบหุ้นที่ถือจริงรายไตรมาส
+  (`fetch_portfolio`) กับน้ำหนักดัชนี ใช้ตัดสินกลุ่ม `REVIEW` และหากอง active
+  ที่ถือเกือบเหมือนดัชนี
+- **ยังไม่เคยรันกับ API จริง** (ชื่อ field มาจากเอกสารของ client `sec-go`)
+  รอบแรกให้ดูชีท `Style_Check` (สมมติว่า `PM`/`PN` = passive),
+  `Out_Benchmarks` (ดัชนี SET ที่เขียนแบบที่โค้ดไม่รู้จัก) และ `Fetch_Log`
 
 ## Tests
 
