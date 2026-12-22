@@ -12,6 +12,7 @@ calendar spread) ตาม membership scenario ที่ user กำหนด �
 | `dividend_run.py` | snapshot รายวัน → Excel และ backtest |
 | `fund_api.py` | ดึงข้อมูลกองทุนรวมจาก SEC Open API V2 |
 | `fund_universe.py` | แยกกองทุน passive/active ตามดัชนี SET และรวม AUM |
+| `rebalance_flow.py` | คำนวณเงินซื้อ/ขายรายหุ้นเมื่อกองดัชนีปรับพอร์ต (รวม cap 10%) |
 
 ## หลักการของโมเดล
 
@@ -263,6 +264,39 @@ display(universe["style_check"])    # ตรวจว่ารหัส manageme
   ดัชนีอื่นจึงหลุดจากวันที่ในอดีต
 - มีเฉพาะกองทุนรวมไทย ไม่รวม PVD, ประกันสังคม, กบข., กองต่างประเทศ และ basket
   ของ desk ที่ hedge futures/DW
+
+## Flow รายหุ้นเมื่อดัชนีปรับรอบ (`rebalance_flow.py`)
+
+```
+flow = AUM × (น้ำหนักหลังปรับ − น้ำหนักก่อนปรับ)     คิดที่ราคาวันเทรดทั้งคู่
+days = |flow| ÷ ADV เฉลี่ย 20 วันทำการก่อนวันประกาศ
+```
+
+```python
+import pandas as pd
+from rebalance_flow import average_daily_value, rebalance_flow, tracking_aum
+
+funds = pd.concat(pd.read_excel(universe["path"], sheet_name=["PASSIVE", "NEAR_INDEX"]).values())
+
+total, by_index = rebalance_flow(
+    market,                     # index = symbol, คอลัมน์ price, shares, free_float ณ วันเทรด
+    {"SET50": (old50, new50), "SET100": (old100, new100)},
+    tracking_aum(funds),        # บาทต่อดัชนี
+    last_reset=market_q3,       # ตารางเดียวกัน ณ วันปรับ cap ครั้งก่อน
+    adv=average_daily_value(turnover, announced="2026-12-16"),  # symbol, date, value
+)
+```
+
+- SET50/SET100 ถ่วงด้วย market cap **เต็ม** มีแค่ SET50FF/SET100FF ที่คูณ free float
+- Cap 10% ต่อหุ้นปรับ**ทุกไตรมาส** (ตั้งแต่ ก.ค. 2025) ส่วนเกินกระจายตามสัดส่วนและทำซ้ำ
+  จนไม่มีตัวไหนเกิน ระหว่างไตรมาสน้ำหนักลอยตามราคา รอบ เม.ย./ต.ค. จึงมี flow แม้รายชื่อไม่เปลี่ยน
+- ไม่ส่ง `last_reset` จะไม่เห็น flow จาก cap (โค้ดเตือน)
+- เอกสารของ SET ไม่ระบุว่าใช้ราคาวันไหนตั้ง cap ค่าเริ่มต้นคือวันเทรด ถ้ารู้วันจริงส่งผ่าน `cap_date`
+- รอบก่อน ก.ค. 2025 ไม่มี cap ให้ส่ง `cap=1`
+- `change`: `IN`, `OUT`, `CAP` (ติดเพดานก่อนหรือหลังปรับ), `FF` (free float เปลี่ยน),
+  `STAY` (ขยับเพื่อให้ผลรวมครบ 100%)
+- `FUND_PARTICIPATION` = สัดส่วนที่กองใกล้ดัชนีเทรดตามจริง วัดจากพอร์ตรายไตรมาส 5 รอบ
+  (ก.ค. 2024 – ก.ค. 2026) กลุ่ม AIA แกว่งมาก (−0.1 ถึง 0.6) ให้ถือเป็นค่าหยาบ
 
 ## Tests
 
