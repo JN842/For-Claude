@@ -1,3 +1,5 @@
+import time
+
 import pandas as pd
 import pytest
 import requests
@@ -55,14 +57,49 @@ def test_repeated_cursor_does_not_loop(monkeypatch):
         client.fetch("/x")
 
 
-def test_rate_limit_waits_as_told_and_204_is_empty(monkeypatch):
+def test_network_error_is_retried_and_204_is_empty(monkeypatch):
     client, _, sleeps = _client(monkeypatch, [
-        _Response(421, headers={"Retry-After": "7"}),
-        requests.ConnectionError("reset"),
-        _Response(204),
-    ])
+        requests.ConnectionError("reset"), _Response(503), _Response(204)])
     assert client.fetch("/x").empty
-    assert sleeps == [7.0, 2]
+    assert sleeps == [1, 2]
+
+
+def test_rate_limit_holds_back_every_thread(monkeypatch):
+    client, calls, _ = _client(monkeypatch, (
+        [_Response(421, headers={"Retry-After": "7"})] + [_Response(429)] * 11
+        + [_Response(204)]))
+    pauses = []
+    monkeypatch.setattr(client, "_pause_all", pauses.append)
+    assert client.fetch("/x").empty  # outlasts the 300 s quota window
+    assert pauses == [7] + [30] * 11 and sum(pauses) > 300
+    monkeypatch.undo()
+    client._pause_all(0.05)
+    start = time.monotonic()
+    client._wait_turn()
+    assert time.monotonic() - start >= 0.04
+
+
+def test_rate_limit_gives_up_in_the_end(monkeypatch):
+    client, _, _ = _client(monkeypatch, [_Response(429)] * 13)
+    monkeypatch.setattr(client, "_pause_all", lambda seconds: None)
+    with pytest.raises(requests.HTTPError):
+        client.fetch("/x")
+
+
+def test_calls_are_spaced_across_threads(monkeypatch):
+    client = fund_api.SecClient("key", min_interval=0.02)
+    monkeypatch.setattr(client.session, "get", lambda *a, **k: _Response(204))
+    start = time.monotonic()
+    fund_api.fetch_each(lambda c, p, s, e: c.fetch("/x"), client, range(6))
+    assert time.monotonic() - start >= 0.09
+
+
+def test_profiles_cover_every_status(monkeypatch):
+    client = fund_api.SecClient("key")
+    monkeypatch.setattr(client, "fetch", lambda path, fund_status: pd.DataFrame(
+        {"fund_status": [fund_status]}))
+    assert set(fund_api.fetch_profiles(client)["fund_status"]) == {
+        "IPO", "Registered", "Expired", "Canceled", "Liquidated"}
 
 
 def test_bad_key_is_not_retried(monkeypatch):
@@ -80,12 +117,14 @@ def test_key_is_required(monkeypatch):
 
 def test_fetch_each_logs_failures():
     def fetch_one(client, proj_id, start, end):
+        time.sleep(0.02 if proj_id == "A" else 0)  # order must not depend on speed
         if proj_id == "BAD":
             raise requests.HTTPError("500")
         return pd.DataFrame([{"proj_id": proj_id}] if proj_id == "A" else [])
 
     data, log = fund_api.fetch_each(fetch_one, None, ["A", "BAD", "E", "A"], 0, 0)
     assert data["proj_id"].tolist() == ["A"]
+    assert log["proj_id"].tolist() == ["A", "BAD", "E"]
     assert dict(zip(log["proj_id"], log["status"])) == {
         "A": "OK", "BAD": "ERROR", "E": "EMPTY"}
 
@@ -116,7 +155,7 @@ def test_benchmark_index(text, expected):
 
 
 def _profile(proj_id, abbr, style, **extra):
-    return {"proj_id": proj_id, "proj_abbr_name": abbr, "proj_name_th": "",
+    return {"init_date": None, "proj_id": proj_id, "proj_abbr_name": abbr, "proj_name_th": "",
             "proj_name_en": "", "management_style": style,
             "regis_date": "2015-01-01", "cancel_date": None, **extra}
 
@@ -139,9 +178,10 @@ def test_groups():
         _profile("dead", "Y-SET50", "PN", cancel_date="2020-06-30"),
         _profile("new", "Z-SET50", "PN", regis_date="2026-06-01"),
         _profile("nob", "X-NONE", "AN"),
+        _profile("typo", "X-VALUE", "AN", regis_date="2045-11-03", init_date="2002-11-03"),
     ])
     benchmarks = pd.DataFrame(
-        [_benchmark(p, "SET50 TRI") for p in ["idx", "enh", "odd", "fed", "dead", "new"]]
+        [_benchmark(p, "SET50 TRI") for p in ["idx", "enh", "odd", "fed", "dead", "new", "typo"]]
         + [_benchmark("act", "SET TRI"), _benchmark("bond", "ThaiBMA 1Y"),
            _benchmark("mix", "SET50 TRI"), _benchmark("mix", "ThaiBMA 1Y")]
     )
@@ -149,10 +189,27 @@ def test_groups():
     assert funds["group"].to_dict() == {
         "idx": "PASSIVE", "act": "ACTIVE", "enh": "REVIEW", "odd": "REVIEW",
         "fed": "FEEDER", "bond": "OUT", "mix": "REVIEW", "nob": "OUT",
+        "typo": "ACTIVE",
     }
     # A fund closed since then is still counted on the earlier date.
     then = fu.classify_funds(profiles, benchmarks, "2020-01-05").set_index("proj_id")
     assert then.loc["dead", "group"] == "PASSIVE"
+
+
+def test_missing_benchmark_falls_back_to_the_name():
+    profiles = pd.DataFrame([
+        _profile("new", "LHSET100RMF", "PM"),
+        _profile("other", "X-EQUITY", "AM"),
+        _profile("never", "Q-SET50", "PM", regis_date=None, init_date="2015-01-01"),
+        _profile("known", "Z-SET50", "PM"),
+    ])
+    benchmarks = pd.DataFrame([_benchmark("known", "ThaiBMA 1Y")])
+    funds = fu.classify_funds(profiles, benchmarks, "2026-12-15").set_index("proj_id")
+    assert funds["group"].to_dict() == {
+        "new": "PASSIVE", "other": "OUT", "known": "OUT"}
+    assert funds.loc["new", "index"] == "SET100"
+    assert funds["index_from_name"].to_dict() == {
+        "new": True, "other": False, "known": False}
 
 
 def test_benchmark_is_point_in_time():
@@ -198,20 +255,90 @@ def test_active_share():
     assert out.loc["off", "active_share"] == pytest.approx(1)
 
 
+def _hold(proj_id, weights, period=202512):
+    return [{"proj_id": proj_id, "period": period, "issue_code": symbol,
+             "assetliab_desc": "หุ้นสามัญ", "assetliab_value": value,
+             "percent_nav": value} for symbol, value in weights.items()]
+
+
+def test_settle_groups_uses_holdings_over_labels():
+    index = {"AAA": 50, "BBB": 30, "CCC": 20}
+    funds = pd.DataFrame(
+        [(p, g, "SET50", True, 1) for p, g in [
+            ("idx1", "PASSIVE"), ("idx2", "PASSIVE"), ("idx3", "PASSIVE"),
+            ("equal", "PASSIVE"), ("hugger", "ACTIVE"), ("odd", "REVIEW"),
+            ("stale", "REVIEW")]]
+        + [("fed", "FEEDER", "SET50", True, 1), ("mix", "ACTIVE", None, False, 2)],
+        columns=["proj_id", "group", "index", "passive_style", "n_benchmarks"])
+    funds["regis_date"] = pd.Timestamp("2015-01-01")
+    funds.loc[len(funds)] = ["young", "PASSIVE", "SET50", True, 1, pd.Timestamp("2025-12-15")]
+    portfolio = pd.DataFrame(
+        _hold("idx1", index) + _hold("idx2", index) + _hold("idx3", index)
+        + _hold("equal", {"AAA": 1, "BBB": 1, "CCC": 1})
+        + _hold("hugger", {"AAA": 60, "BBB": 25, "CCC": 15})
+        + _hold("young", {"AAA": 1})
+        + _hold("odd", {"XXX": 1}, 202509) + _hold("odd", index)
+    )
+    out = fu.settle_groups(funds, portfolio).set_index("proj_id")
+    assert out["group"].to_dict() == {
+        "idx1": "PASSIVE", "idx2": "PASSIVE", "idx3": "PASSIVE",
+        "equal": "ACTIVE",       # labelled passive, holds something else
+        "hugger": "NEAR_INDEX",  # labelled active, 10% away from the index
+        "odd": "PASSIVE",        # judged on its latest quarter
+        "stale": "REVIEW",       # no holdings: label stays
+        "young": "PASSIVE",      # launched this quarter, still buying: label stays
+        "fed": "FEEDER", "mix": "ACTIVE",
+    }
+    assert out.loc["hugger", "active_share"] == pytest.approx(0.10)
+    assert out.loc["equal", "label_group"] == "PASSIVE"
+
+
 def test_run_universe_writes_workbook(monkeypatch, tmp_path):
+    seen = {}
     monkeypatch.setattr(fund_api, "fetch_profiles", lambda c: pd.DataFrame([
-        _profile("idx", "X-SET50", "PN"), _profile("act", "X-EQ", "AN")]))
-    monkeypatch.setattr(fund_api, "fetch_benchmarks", lambda c: pd.DataFrame([
-        _benchmark("idx", "SET50 TRI"), _benchmark("act", "SET TRI")]))
+        _profile("idx", "X-SET50", "PM"), _profile("act", "X-EQ", "AM"),
+        _profile("bond", "X-BOND", "AM")]))
+    monkeypatch.setattr(fund_api, "fetch_latest_benchmarks", lambda c: pd.DataFrame([
+        _benchmark("idx", "SET50FF TRI", "2026-06-01"), _benchmark("act", "SET TRI"),
+        _benchmark("bond", "ThaiBMA 1Y")]))
+    # The fund tracked SET50 before it moved to SET50FF.
+    monkeypatch.setattr(fund_api, "fetch_benchmark_history", lambda c, p, s, e: pd.DataFrame(
+        [_benchmark(p, "SET50 TRI", "2022-06-30", "2026-05-31"),
+         _benchmark(p, "SET50FF TRI", "2026-06-01")] if p == "idx" else []))
     monkeypatch.setattr(fund_api, "fetch_nav", lambda c, p, s, e: pd.DataFrame(
-        [{"proj_id": p, "fund_class_name": p, "nav_date": "2026-01-05",
+        [{"proj_id": p, "fund_class_name": "main", "nav_date": "2026-01-05",
           "net_asset": 2e6}] if p == "idx" else []))
+
+    def portfolio(client, proj_id, start, end):
+        seen[proj_id] = (start, end)
+        return pd.DataFrame(_hold(proj_id, {"AAA": 1.0}) if proj_id == "idx" else [])
+
+    monkeypatch.setattr(fund_api, "fetch_portfolio", portfolio)
     result = fu.run_universe(None, "2026-01-05", tmp_path)
+    assert set(seen) == {"idx", "act"}  # nothing is downloaded for OUT funds
     summary = result["summary"].set_index("index")
-    assert summary.loc["SET50", "aum_mb"] == 2
+    assert summary.loc["SET50", ["group", "aum_mb"]].tolist() == ["PASSIVE", 2]
     assert summary.loc["SET", "aum_missing"] == 1
     sheets = pd.read_excel(result["path"], sheet_name=None)
     assert sheets["PASSIVE"]["proj_abbr_name"].tolist() == ["X-SET50"]
+    assert set(sheets["Fetch_Log"]["step"]) == {"benchmark", "nav", "portfolio"}
+
+
+def test_failed_download_is_announced(monkeypatch, tmp_path):
+    def broken(client, proj_id, start, end):
+        raise requests.HTTPError("429")
+    monkeypatch.setattr(fund_api, "fetch_profiles", lambda c: pd.DataFrame([
+        _profile("idx", "X-SET50", "PM")]))
+    monkeypatch.setattr(fund_api, "fetch_latest_benchmarks", lambda c: pd.DataFrame([
+        _benchmark("idx", "SET50 TRI")]))
+    monkeypatch.setattr(fund_api, "fetch_benchmark_history", broken)
+    monkeypatch.setattr(fund_api, "fetch_portfolio", broken)
+    monkeypatch.setattr(fund_api, "fetch_nav", lambda c, p, s, e: pd.DataFrame(
+        [{"proj_id": p, "fund_class_name": "main", "nav_date": "2026-01-05",
+          "net_asset": 2e6}]))
+    with pytest.warns(UserWarning, match="2 downloads failed"):
+        result = fu.run_universe(None, "2026-01-05", tmp_path)
+    assert result["funds"]["group"].tolist() == ["PASSIVE"]  # label still works
 
 
 def test_out_benchmarks_lists_what_was_left_out():

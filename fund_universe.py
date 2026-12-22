@@ -2,17 +2,22 @@
 
 Funds are sorted into groups as of a given date:
 
-PASSIVE  one benchmark, a SET-family index, and the fund is an index fund
-ACTIVE   benchmarked to a SET-family index with no sign of being passive
-REVIEW   the signs disagree, or the fund is an "enhanced" index fund
-FEEDER   holds another fund; counting it would count the same shares twice
-OUT      no SET-family benchmark (bond, foreign equity, ...)
+PASSIVE     replicates a SET-family index
+NEAR_INDEX  stays close to the index without replicating it
+ACTIVE      benchmarked to a SET-family index but holds something else
+REVIEW      labels disagree and there are no holdings to settle it
+FEEDER      holds another fund; counting it would count the same shares twice
+OUT         no SET-family benchmark (bond, foreign equity, ...)
 
-Labels are only a first pass.  ``active_share`` compares actual holdings with
-the index and settles the REVIEW cases (and finds "active" index huggers).
+``classify_funds`` sorts by label (benchmark, name, management style).
+``settle_groups`` then overrides the label with what the fund actually holds,
+because labels miss both ways: some "passive" funds are equal-weighted and
+some large "active" funds hug the index.
 """
 
 import re
+import warnings
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -34,11 +39,19 @@ _PASSIVE_NAME = re.compile(
     r"index|(?<![A-Za-z])ETF(?![A-Za-z])|SET\s?(?:50|100|HD)|ดัชนี|อีทีเอฟ|อินเด็กซ์",
     re.IGNORECASE,
 )
+_INDEX_IN_NAME = re.compile(r"SET\s?(?:50|100|HD)")
 _ENHANCED_NAME = re.compile(r"enhanced|ENSET|เอ็นแฮนซ์", re.IGNORECASE)
 
-# Assumption: P* = passive in the SEC's management_style codes.  The SEC's
-# definition could not be confirmed; check ``style_check`` before relying on it.
+# P* = passive.  Not documented, but clear in the data (December 2026): funds
+# whose holdings replicate SET50 are all PM.  IM is inverse, LM leveraged.
 PASSIVE_STYLES = ("PM", "PN")
+
+# Active share against funds that replicate the index.  Full replicators sit
+# below 1%, sampling ones below 5%, and the nearest "active" funds near 10%.
+REPLICATE_MAX = 0.05
+NEAR_INDEX_MAX = 0.15
+
+HOLDINGS_START = pd.Timestamp("2023-12-31")  # first quarter in the API
 
 
 def benchmark_index(text):
@@ -124,7 +137,9 @@ def classify_funds(profiles, benchmarks, as_of, passive_styles=PASSIVE_STYLES):
     as_of = pd.Timestamp(as_of)
     funds = _dates(profiles, ["init_date", "regis_date", "cancel_date"])
     funds = funds.drop_duplicates("proj_id")  # one row per class in the API
-    started = funds["regis_date"].fillna(funds["init_date"])
+    funds = funds.loc[funds["regis_date"].notna()]  # else it was never launched
+    # Whichever is earlier: a few registration dates are typos (year 2045).
+    started = funds[["init_date", "regis_date"]].min(axis=1)
     funds = funds.loc[
         started.le(as_of)
         & (funds["cancel_date"].isna() | funds["cancel_date"].gt(as_of))
@@ -136,10 +151,15 @@ def classify_funds(profiles, benchmarks, as_of, passive_styles=PASSIVE_STYLES):
     for column in text:
         funds[column] = _filled(funds[column]) if column in funds else ""
     name = funds["proj_abbr_name"] + " " + funds["proj_name_th"] + " " + funds["proj_name_en"]
+    # New funds, and funds closed before mid-2022, have no benchmark on record.
+    guess = name.str.extract(f"({_INDEX_IN_NAME.pattern})")[0].str.replace(" ", "")
+    funds["index_from_name"] = funds["benchmark"].isna() & guess.notna()
+    funds["index"] = funds["index"].where(~funds["index_from_name"], guess)
+    funds["n_benchmarks"] = funds["n_benchmarks"].where(~funds["index_from_name"], 1)
     funds["passive_name"] = name.str.contains(_PASSIVE_NAME)
     funds["passive_style"] = funds["management_style"].isin(passive_styles)
     enhanced = name.str.contains(_ENHANCED_NAME)
-    has_set = funds["has_set_index"].eq(True)
+    has_set = funds["has_set_index"].eq(True) | funds["index_from_name"]
     both = funds["passive_name"] & funds["passive_style"]
     either = funds["passive_name"] | funds["passive_style"]
 
@@ -157,7 +177,7 @@ def classify_funds(profiles, benchmarks, as_of, passive_styles=PASSIVE_STYLES):
     columns = [
         "proj_id", "proj_abbr_name", "proj_name_th", "comp_name_en", "group",
         "index", "benchmark", "n_benchmarks", "benchmark_backfilled",
-        "management_style", "passive_name", "passive_style",
+        "index_from_name", "management_style", "passive_name", "passive_style",
         "feederfund_master_fund", "fund_status", "regis_date", "cancel_date",
     ]
     return (
@@ -219,6 +239,22 @@ def fund_aum(nav, as_of, max_age_days=10):
     return out.drop(columns=["distinct", "single"]).reset_index()
 
 
+def _stocks(portfolio):
+    stocks = portfolio.loc[
+        _filled(portfolio["assetliab_desc"]).eq("หุ้นสามัญ")
+        & _filled(portfolio["issue_code"]).ne("")
+    ]
+    return stocks.assign(symbol=_filled(stocks["issue_code"]).str.upper())
+
+
+def _stock_weights(portfolio):
+    """Weight of each stock within a fund's stocks: (proj_id, period, symbol)."""
+    value = _stocks(portfolio).groupby(["proj_id", "period", "symbol"])[
+        "assetliab_value"
+    ].sum()
+    return value / value.groupby(["proj_id", "period"]).transform("sum")
+
+
 def active_share(portfolio, weights):
     """Distance between a fund's stock holdings and the index, per quarter.
 
@@ -228,24 +264,76 @@ def active_share(portfolio, weights):
     holds futures instead of stocks trades fewer shares).
     """
     weights = weights / weights.sum()
-    stocks = portfolio.loc[
-        _filled(portfolio["assetliab_desc"]).str.contains("หุ้นสามัญ|common stock", case=False)
-        & _filled(portfolio["issue_code"]).ne("")
-    ].copy()
-    stocks["symbol"] = _filled(stocks["issue_code"]).str.upper()
+    pct_nav = _stocks(portfolio).groupby(["proj_id", "period"])["percent_nav"].sum()
     rows = []
-    for (proj_id, period), group in stocks.groupby(["proj_id", "period"]):
-        held = group.groupby("symbol")["assetliab_value"].sum()
-        gap = (held / held.sum()).sub(weights, fill_value=0.0)
+    for key, held in _stock_weights(portfolio).groupby(["proj_id", "period"]):
+        gap = held.droplevel(["proj_id", "period"]).sub(weights, fill_value=0.0)
         rows.append({
-            "proj_id": proj_id, "period": period,
+            "proj_id": key[0], "period": key[1],
             "active_share": gap.abs().sum() / 2,
-            "stock_pct_nav": group["percent_nav"].sum(),
-            "n_stocks": len(held),
+            "stock_pct_nav": pct_nav[key], "n_stocks": len(held),
         })
     return pd.DataFrame(rows, columns=[
         "proj_id", "period", "active_share", "stock_pct_nav", "n_stocks",
     ])
+
+
+def index_proxy(portfolio, proj_ids):
+    """Index weights read off the funds that replicate it (median per stock).
+
+    Saves having to source historical index weights.  The median ignores a
+    single odd fund, e.g. an equal-weighted one labelled as an index fund.
+    """
+    held = _stock_weights(portfolio.loc[portfolio["proj_id"].isin(proj_ids)])
+    if held.empty:
+        return pd.Series(dtype=float)
+    weights = held.unstack("symbol", fill_value=0.0).median()
+    weights = weights.loc[weights.gt(0)]
+    return weights / weights.sum()
+
+
+def settle_groups(funds, portfolio):
+    """Replace the label group with what the latest holdings show.
+
+    ``portfolio`` may hold several quarters; each fund is judged on the latest
+    one.  ``label_group`` keeps the first-pass group.
+    """
+    funds = funds.assign(label_group=funds["group"])
+    latest = portfolio.loc[
+        portfolio["period"].eq(portfolio.groupby("proj_id")["period"].transform("max"))
+    ]
+    single = funds["index"].notna() & ~funds["group"].isin(["OUT", "FEEDER"])
+    shares = []
+    for index, members in funds.loc[single].groupby("index"):
+        source = members.loc[members["group"].eq("PASSIVE"), "proj_id"]
+        if source.empty:
+            source = members.loc[
+                members["passive_style"] & members["n_benchmarks"].eq(1), "proj_id"
+            ]
+        weights = index_proxy(latest, source)
+        if not weights.empty:
+            held = latest.loc[latest["proj_id"].isin(members["proj_id"])]
+            shares.append(active_share(held, weights))
+    columns = ["proj_id", "period", "active_share", "stock_pct_nav", "n_stocks"]
+    share = pd.concat(shares) if shares else pd.DataFrame(columns=columns)
+    funds = funds.merge(
+        share.rename(columns={"period": "holdings_period"}), on="proj_id", how="left"
+    )
+    # A fund launched within the quarter may still be buying its first basket.
+    quarter_start = (
+        pd.to_datetime(funds["holdings_period"].astype("Int64").astype("string"),
+                       format="%Y%m") - pd.DateOffset(months=2)
+    )
+    funds["group"] = np.select(
+        [
+            funds["active_share"].isna() | funds["regis_date"].ge(quarter_start),
+            funds["active_share"].le(REPLICATE_MAX),
+            funds["active_share"].le(NEAR_INDEX_MAX),
+        ],
+        [funds["group"], "PASSIVE", "NEAR_INDEX"],
+        default="ACTIVE",
+    )
+    return funds
 
 
 def aum_summary(funds):
@@ -261,28 +349,63 @@ def aum_summary(funds):
 
 
 def run_universe(client, as_of, output_dir="fund_universe_output"):
-    """Download, classify, attach AUM and write ``fund_universe_<date>.xlsx``."""
+    """Download, classify, attach AUM and write ``fund_universe_<date>.xlsx``.
+
+    Takes a few minutes.  NAV starts in late 2020, benchmarks in mid-2022
+    (earlier dates use the first known one, flagged) and holdings in December
+    2023 (earlier dates are judged on that quarter; see ``holdings_period``).
+    """
     as_of = pd.Timestamp(as_of).normalize()
-    funds = classify_funds(
-        fund_api.fetch_profiles(client), fund_api.fetch_benchmarks(client), as_of
-    )
-    wanted = funds.loc[funds["group"].ne("OUT"), "proj_id"]
-    nav, log = fund_api.fetch_each(
-        fund_api.fetch_nav, client, wanted, as_of - pd.Timedelta(days=10), as_of
-    )
+    with ThreadPoolExecutor(2) as pool:
+        profiles = pool.submit(fund_api.fetch_profiles, client)
+        latest = pool.submit(fund_api.fetch_latest_benchmarks, client)
+        profiles, latest = profiles.result(), latest.result()
+    first = classify_funds(profiles, latest, as_of)
+    scope = first.loc[first["group"].ne("OUT"), "proj_id"]
+
+    quarter = max(as_of, HOLDINGS_START)
+    with ThreadPoolExecutor(3) as pool:
+        jobs = [
+            pool.submit(fund_api.fetch_each, *job) for job in [
+                (fund_api.fetch_benchmark_history, client, scope),
+                (fund_api.fetch_nav, client, scope,
+                 as_of - pd.Timedelta(days=10), as_of),
+                (fund_api.fetch_portfolio, client, scope,
+                 quarter - pd.DateOffset(months=5), quarter),
+            ]
+        ]
+        (history, log_benchmark), (nav, log_nav), (portfolio, log_portfolio) = [
+            job.result() for job in jobs
+        ]
     if nav.empty:
-        raise RuntimeError(f"No NAV for any fund on {as_of:%Y-%m-%d}; see SEC API status")
+        raise RuntimeError(f"No NAV on {as_of:%Y-%m-%d}: the API starts in late 2020")
+    if not history.empty:
+        rest = latest.loc[~latest["proj_id"].isin(history["proj_id"])]
+        latest = pd.concat([history, rest], ignore_index=True)
+    funds = classify_funds(profiles, latest, as_of)
+
+    if not portfolio.empty:
+        funds = settle_groups(funds, portfolio)
     funds = funds.merge(fund_aum(nav, as_of), on="proj_id", how="left")
+
+    log = pd.concat([
+        log_benchmark.assign(step="benchmark"), log_nav.assign(step="nav"),
+        log_portfolio.assign(step="portfolio"),
+    ], ignore_index=True)
+    failed = int(log["status"].eq("ERROR").sum())
+    if failed:
+        warnings.warn(f"{failed} downloads failed, so AUM is incomplete; see fetch_log")
     result = {
         "funds": funds, "summary": aum_summary(funds),
         "style_check": style_check(funds),
-        "out_benchmarks": out_benchmarks(funds), "fetch_log": log,
+        "out_benchmarks": out_benchmarks(funds),
+        "portfolio": portfolio, "fetch_log": log,
     }
     path = Path(output_dir) / f"fund_universe_{as_of:%Y%m%d}.xlsx"
     path.parent.mkdir(parents=True, exist_ok=True)
     with pd.ExcelWriter(path) as writer:
         result["summary"].to_excel(writer, sheet_name="Summary", index=False)
-        for group in ["PASSIVE", "REVIEW", "ACTIVE", "FEEDER"]:
+        for group in ["PASSIVE", "NEAR_INDEX", "REVIEW", "ACTIVE", "FEEDER"]:
             funds.loc[funds["group"].eq(group)].to_excel(
                 writer, sheet_name=group, index=False
             )

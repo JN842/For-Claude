@@ -9,7 +9,9 @@ in the environment variable ``SEC_API_KEY``.  Never commit it.
 """
 
 import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import requests
@@ -21,8 +23,13 @@ BENCHMARKS = "/v2/fund/factsheet/benchmarks"
 NAV = "/v2/fund/daily-info/nav"
 PORTFOLIO = "/v2/fund/outstanding/portfolio"
 
-# The API signals its rate limit (5,000 calls / 300 s) with 421, not only 429.
-RETRY_STATUS = {421, 429, 500, 502, 503, 504}
+RETRY_STATUS = {500, 502, 503, 504}
+# Quota: 5,000 calls per 300 s, shared by everything that uses the key.  Two
+# full downloads back to back exceed it, so wait long enough to outlast it.
+RATE_LIMIT_STATUS = {421, 429}
+RATE_LIMIT_PAUSE = 30
+RATE_LIMIT_RETRIES = 12
+FUND_STATUSES = ["Registered", "Liquidated", "Expired", "Canceled", "IPO"]
 
 
 class SecClient:
@@ -37,13 +44,28 @@ class SecClient:
         self.max_retries = max_retries
         self.session = requests.Session()
         self.session.headers["Ocp-Apim-Subscription-Key"] = api_key
-        self._last_call = 0.0
+        self.session.mount("https://", requests.adapters.HTTPAdapter(pool_maxsize=32))
+        self._lock = threading.Lock()
+        self._next_call = 0.0
+
+    def _wait_turn(self):
+        """Space calls ``min_interval`` apart across all threads."""
+        with self._lock:
+            now = time.monotonic()
+            turn = max(now, self._next_call)
+            self._next_call = turn + self.min_interval
+        if turn > now:
+            time.sleep(turn - now)
+
+    def _pause_all(self, seconds):
+        """Hold back every thread, not only the one that hit the limit."""
+        with self._lock:
+            self._next_call = max(self._next_call, time.monotonic() + seconds)
 
     def _get(self, path, params):
-        for attempt in range(self.max_retries + 1):
-            wait = self._last_call + self.min_interval - time.monotonic()
-            if wait > 0:
-                time.sleep(wait)
+        attempt = limited = 0
+        while True:
+            self._wait_turn()
             error = None
             try:
                 response = self.session.get(
@@ -51,22 +73,24 @@ class SecClient:
                 )
             except (requests.ConnectionError, requests.Timeout) as exc:
                 error, response = exc, None
-            self._last_call = time.monotonic()
 
-            if response is not None and response.status_code not in RETRY_STATUS:
-                response.raise_for_status()
-                # 204 = the query is valid but has no rows.
-                return {} if response.status_code == 204 else response.json()
-            if attempt == self.max_retries:
-                if error is not None:
-                    raise error
-                response.raise_for_status()
-            retry_after = "" if response is None else response.headers.get(
-                "Retry-After", ""
-            )
-            time.sleep(
-                float(retry_after) if retry_after.isdigit() else 2 ** attempt
-            )
+            status = None if response is None else response.status_code
+            if status in RATE_LIMIT_STATUS and limited < RATE_LIMIT_RETRIES:
+                limited += 1
+                retry_after = response.headers.get("Retry-After", "")
+                self._pause_all(
+                    int(retry_after) if retry_after.isdigit() else RATE_LIMIT_PAUSE
+                )
+                continue
+            if (error is not None or status in RETRY_STATUS) and attempt < self.max_retries:
+                time.sleep(2 ** attempt)
+                attempt += 1
+                continue
+            if error is not None:
+                raise error
+            response.raise_for_status()
+            # 204 = the query is valid but has no rows.
+            return {} if status == 204 else response.json()
 
     def fetch(self, path, **params):
         """All rows of one endpoint.  Parameters that are None are dropped."""
@@ -91,16 +115,34 @@ def fetch_profiles(client):
     Closed funds are kept on purpose: a backtest that starts from today's
     funds would miss the AUM of funds that have since been liquidated.
     """
-    return client.fetch(PROFILES)
+    # Pages can only be read one after another, so read each status in parallel.
+    with ThreadPoolExecutor(len(FUND_STATUSES)) as pool:
+        frames = list(pool.map(
+            lambda status: client.fetch(PROFILES, fund_status=status), FUND_STATUSES
+        ))
+    return pd.concat(frames, ignore_index=True)
 
 
-def fetch_benchmarks(client):
-    """Benchmark history of every fund (``start_date``/``end_date`` per row)."""
-    return client.fetch(BENCHMARKS)
+def fetch_latest_benchmarks(client):
+    """Last known benchmark of every fund, closed funds included.
+
+    The full history has one row per fund per month, so it is fetched only
+    for the funds that matter (``fetch_benchmark_history``).
+    """
+    return client.fetch(BENCHMARKS, latest="true")
+
+
+def fetch_benchmark_history(client, proj_id, start=None, end=None):
+    """Monthly benchmark rows of one fund.  The API starts in mid-2022.
+
+    ``start``/``end`` are ignored: the API's own date filter drops the row
+    that is still in force.
+    """
+    return client.fetch(BENCHMARKS, proj_id=proj_id)
 
 
 def fetch_nav(client, proj_id, start, end):
-    """Daily NAV per fund class; ``net_asset`` is in THB."""
+    """Daily NAV per fund class; ``net_asset`` is in THB.  From late 2020."""
     return client.fetch(
         NAV, proj_id=proj_id,
         start_nav_date=f"{pd.Timestamp(start):%Y-%m-%d}",
@@ -109,7 +151,7 @@ def fetch_nav(client, proj_id, start, end):
 
 
 def fetch_portfolio(client, proj_id, start, end):
-    """Security-level holdings per reporting quarter."""
+    """Security-level holdings per reporting quarter.  From December 2023."""
     return client.fetch(
         PORTFOLIO, proj_id=proj_id,
         start_period=f"{pd.Timestamp(start):%Y%m}",
@@ -117,22 +159,27 @@ def fetch_portfolio(client, proj_id, start, end):
     )
 
 
-def fetch_each(fetch_one, client, proj_ids, start, end):
-    """Run ``fetch_nav``/``fetch_portfolio`` for many funds.
+def fetch_each(fetch_one, client, proj_ids, start=None, end=None, workers=8):
+    """Run ``fetch_nav``/``fetch_portfolio``/... for many funds in parallel.
 
     One failure does not stop the others.  Returns ``(data, fetch_log)``
     with ``fetch_log.status`` OK, EMPTY or ERROR.
     """
-    frames, log = [], []
-    for proj_id in dict.fromkeys(proj_ids):
+    def attempt(proj_id):
         try:
-            frame = fetch_one(client, proj_id, start, end)
-            if not frame.empty:
-                frames.append(frame)
-            log.append({"proj_id": proj_id, "rows": len(frame), "error": None,
-                        "status": "EMPTY" if frame.empty else "OK"})
+            return fetch_one(client, proj_id, start, end), None
         except Exception as exc:  # keep going; the log reports it
-            log.append({"proj_id": proj_id, "rows": 0, "error": repr(exc),
-                        "status": "ERROR"})
+            return pd.DataFrame(), repr(exc)
+
+    proj_ids = list(dict.fromkeys(proj_ids))
+    with ThreadPoolExecutor(workers) as pool:
+        results = list(pool.map(attempt, proj_ids))
+    frames, log = [], []
+    for proj_id, (frame, error) in zip(proj_ids, results):
+        if not frame.empty:
+            frames.append(frame)
+        status = "ERROR" if error else "EMPTY" if frame.empty else "OK"
+        log.append({"proj_id": proj_id, "status": status, "rows": len(frame),
+                    "error": error})
     data = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
     return data, pd.DataFrame(log, columns=["proj_id", "status", "rows", "error"])

@@ -238,23 +238,31 @@ display(universe["summary"])        # AUM (ล้านบาท) ต่อด�
 display(universe["style_check"])    # ตรวจว่ารหัส management_style แปลว่าอะไร
 ```
 
+รันราว 3 นาที ได้ `fund_universe_<YYYYMMDD>.xlsx` แยกชีตตามกลุ่ม
+
 | กลุ่ม | ความหมาย |
 |---|---|
-| `PASSIVE` | benchmark เดียวเป็นดัชนี SET, ชื่อและ management_style บอกว่าเป็นกองดัชนี |
-| `ACTIVE` | benchmark เป็นดัชนี SET แต่ไม่มีสัญญาณว่าเป็น passive |
-| `REVIEW` | สัญญาณขัดกัน หลาย benchmark หรือเป็น enhanced index |
+| `PASSIVE` | ถือหุ้นตรงกับดัชนี (active share ≤ 5%) |
+| `NEAR_INDEX` | ใกล้ดัชนีแต่ไม่ได้ลอกทั้งหมด (5–15%) |
+| `ACTIVE` | benchmark เป็นดัชนี SET แต่ถือต่างออกไป |
+| `REVIEW` | ป้ายขัดกันและไม่มีพอร์ตให้ตัดสิน |
 | `FEEDER` | ลงทุนผ่านกองอื่น ไม่นับ AUM ซ้ำ |
 | `OUT` | ไม่มี benchmark ในตระกูล SET |
 
-- ข้อมูลเป็น point-in-time: กองที่ปิดไปแล้วยังถูกนับในวันที่กองยังอยู่ และใช้
-  benchmark ที่มีผล ณ วันนั้น ถ้าประวัติ benchmark ย้อนไปไม่ถึง จะใช้ค่าแรกสุดที่มี
-  และตั้ง `benchmark_backfilled = True`
-- `active_share(portfolio, weights)` เทียบหุ้นที่ถือจริงรายไตรมาส
-  (`fetch_portfolio`) กับน้ำหนักดัชนี ใช้ตัดสินกลุ่ม `REVIEW` และหากอง active
-  ที่ถือเกือบเหมือนดัชนี
-- **ยังไม่เคยรันกับ API จริง** (ชื่อ field มาจากเอกสารของ client `sec-go`)
-  รอบแรกให้ดูชีท `Style_Check` (สมมติว่า `PM`/`PN` = passive),
-  `Out_Benchmarks` (ดัชนี SET ที่เขียนแบบที่โค้ดไม่รู้จัก) และ `Fetch_Log`
+- จัดกลุ่มสองขั้น: ป้าย (benchmark, ชื่อ, `management_style`) แล้วใช้หุ้นที่ถือจริง
+  ในไตรมาสล่าสุดตัดสินทับ ป้ายเดิมอยู่ใน `label_group`
+- น้ำหนักดัชนีอ่านจาก median ของกองที่ลอกดัชนี (`index_proxy`) ไม่ต้องหาน้ำหนักจาก SET
+- เป็น point-in-time: กองที่ปิดแล้วยังถูกนับในวันที่กองยังอยู่ และใช้ benchmark
+  ที่มีผล ณ วันนั้น
+- ข้อมูลย้อนหลังของ API: NAV ปลายปี 2020, benchmark กลางปี 2022
+  (ก่อนหน้านั้นใช้ค่าแรกสุด และ `benchmark_backfilled = True`), พอร์ตรายหุ้น ธ.ค. 2023
+  (ก่อนหน้านั้นตัดสินด้วยพอร์ตไตรมาสนั้น ดู `holdings_period`)
+- กองที่ไม่มี benchmark (กองใหม่ หรือปิดก่อนกลางปี 2022) เดาดัชนีจากชื่อกอง
+  และตั้ง `index_from_name = True`
+- ขอบเขตของกองเลือกจาก benchmark **ล่าสุด** กองที่เคยตามดัชนี SET แล้วเปลี่ยนไป
+  ดัชนีอื่นจึงหลุดจากวันที่ในอดีต
+- มีเฉพาะกองทุนรวมไทย ไม่รวม PVD, ประกันสังคม, กบข., กองต่างประเทศ และ basket
+  ของ desk ที่ hedge futures/DW
 
 ## Tests
 
