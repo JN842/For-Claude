@@ -1,0 +1,23 @@
+// ภาพทดลองลุคของช่อง ก่อนวาดฉากจริง:  node engine/render.cjs episodes/ep01-ledger --look drawer@9,cast,pages
+const Look = (() => {
+  const { TAU, C, box, seg, shape, pencil, noise, soft, prog, ease, clamp, lerp, at, text, finish, glow, dust } = P, T = Things;
+
+  /** ภาพเปิดช่อง (ฉาก 1 ของตอนนี้) เวลาตรงกับเสียงร่าง */
+  const ARTS = [{ name: 'fish', marks: 3, sun: 1, s: .84 }, { name: 'umbrella', marks: 7, sun: 1, s: .95 }, { name: 'scissors', marks: 1, sun: 1, s: .95 }, { name: 'rooster', marks: 5, sun: 1 }];
+  const drawer = (c, t) => Places.opening(c, t, { arts: ARTS, title: ['สมุดที่ไม่เคย', 'ทวงใคร'], flips: [[6.2, 1], [8.6, 1], [10.7, 1], [12.6, 1], [14.7, -4]], write: 17.3, dur: 21 });
+
+  /** ลายมือยาย: รูปในสมุดที่ใช้แทนชื่อคน */
+  function pages(c, t, W, H) {
+    c.fillStyle = '#5a3a28'; c.fillRect(0, 0, W, H); P.wood(c, 0, 0, W, H, '#6d452c', { seed: 6 }); const L = [['fish', 3, 1], ['umbrella', 7, 1], ['rooster', 5, 1], ['scissors', 1, 1], ['suitcase', 26, 0]];
+    L.forEach(([n, k, sun], i) => { const x = [330, 960, 1590, 640, 1280][i], y = [278, 268, 280, 806, 800][i]; at(c, x, y, c => { T.page(c, 560, 470, { seed: i + 5, shadow: [10, 14, 18, .5] }); at(c, n === 'suitcase' ? 0 : 6, -62, c => T.draw(c, n, t, { seed: i * 17 }), 0, .92); at(c, -(Math.min(k, 13) - 1) * 13.5 - (sun ? 46 : 0), 118, c => T.tally(c, k, t, { len: 38, row: 48 })); if (sun) at(c, (Math.min(k, 13) - 1) * 13.5 + 34, 138, c => T.draw(c, 'sun', t, { seed: 60 + i }), 0, .52); }, [-.03, .02, .035, .025, -.02][i]); });
+    Places.slats(c, t, .6, { slope: .22, gap: 300, th: 170 }); finish(c, W, H);
+  }
+  /** ตัวละครทุกคนของตอนนี้ ยืนหน้าร้านยายอิ่ม */
+  function cast(c, t, W, H) {
+    const K = People.hold, V = People.VIS; Places.shopfront(c, t); Places.slats(c, t, .5, { slope: .16, gap: 330, th: 210, y: -120 });
+    const L = [['prae', 330, 1016, 1.12, { carry: c => at(c, 2, -424, c => T.book(c), .05, .34), l: [34, -404], r: [-34, -380], armL: { pose: 'hold', dir: -.5 }, armR: { pose: 'hold', dir: 3.6 }, turn: .22, tilt: .05, smile: .5 }], ['ming', 640, 996, 1.12, { hold: { r: K.fish }, r: [92, -262], turn: .18, smile: .45 }], ['im', 960, 1024, 1.16, { hold: { r: K.cane }, r: [84, -248], l: [-26, -262], armL: { dir: .4 }, smile: .7 }], ['on', 1286, 998, 1.12, { hold: { r: K.skewers }, r: [104, -404], l: [-20, -300], armL: { dir: .3 }, smile: .95, mouth: V.E, turn: -.12 }], ['saman', 1604, 1012, 1.10, { hold: { l: K.shears }, l: [-86, -404], armL: { dir: -1.9 }, turn: -.22, smile: .35 }]];
+    for (const [n, x, y, z, o] of L) at(c, x, y, c => People[n](c, { t, ...o }), 0, z);
+    Places.slats(c, t, .16, { slope: .16, gap: 330, th: 210, y: -120 }); glow(c, 200, 0, 1300, '#ffcf86', .30); dust(c, t, 34, [80, 260, 1760, 700]); finish(c, W, H);
+  }
+  return { drawer, pages, cast };
+})();

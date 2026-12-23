@@ -1,0 +1,51 @@
+// วาดทุกเฟรมด้วย Chromium แล้วส่งให้ ffmpeg ทีละฉาก (เรื่องยาว ทำทีละฉาก แก้ฉากไหนวาดใหม่เฉพาะฉากนั้น)
+//   node engine/render.cjs <ตอน>                       ทั้งตอน (ไม่มีเสียง) -> out/video.mp4
+//   node engine/render.cjs <ตอน> --only pier,ward      วาดใหม่เฉพาะฉากที่แก้ แล้วต่อทั้งตอน
+//   node engine/render.cjs <ตอน> --still 0.5,63        ภาพนิ่งตามวินาที
+//   node engine/render.cjs <ตอน> --look drawer,cast    ภาพทดลองใน look.js (ไม่ต้องมีเสียง)   --look drawer --clip 12 = ทำเป็นคลิปยาว 12 วินาที
+const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process'), { once } = require('events');
+const { chromium } = require('playwright');
+const E = __dirname, ep = path.resolve(process.argv[2]), out = path.join(ep, 'out'), opt = n => { const i = process.argv.indexOf('--' + n); return i < 0 ? null : process.argv[i + 1]; };
+const look = opt('look'), T = look ? { fps: 24, width: 1920, height: 1080, scenes: [] } : JSON.parse(fs.readFileSync(path.join(out, 'timeline.json'), 'utf8'));
+const FADE = .9;      // วินาทีที่ภาพสองฉากซ้อนกันตอนเปลี่ยนฉาก
+const css = ['Mali', 'Trirong'].flatMap(f => [400, 600].flatMap(w => [['thai', 'U+0E01-0E5B,U+200C-200D,U+25CC'], ['latin', 'U+0000-00FF,U+2000-206F']].map(([s, r]) => `@font-face{font-family:${f};font-weight:${w};unicode-range:${r};src:url(data:font/woff2;base64,${fs.readFileSync(path.join(E, `fonts/${f.toLowerCase()}-${s}-${w}-normal.woff2`)).toString('base64')})}`))).join('');
+const files = [...['paint.js', 'things.js', 'people.js', 'places.js'].map(f => path.join(E, f)), path.join(ep, look ? 'look.js' : 'scenes.js')].filter(f => fs.existsSync(f));
+
+if (!look && !fs.existsSync(path.join(ep, 'scenes.js'))) { console.error('ยังไม่มี scenes.js ในตอนนี้ (วาดหลังผู้ใช้อนุมัติบท) ระหว่างนี้ใช้ --look หรือ build.py --audio'); process.exit(1); }
+
+async function open(browser) {
+  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+  page.on('pageerror', e => { console.error('หน้าเพจผิดพลาด:', e.message); process.exitCode = 1; }); page.on('console', m => m.type() === 'error' && console.error(m.text()));
+  await page.setContent(`<style>${css}</style><canvas id=c width=${T.width} height=${T.height}></canvas>`); for (const f of files) await page.addScriptTag({ path: f });
+  await page.evaluate(async ([T, FADE]) => {
+    await Promise.all(['Mali', 'Trirong'].flatMap(f => [400, 600].map(w => document.fonts.load(`${w} 60px ${f}`, 'กข A1')))); window.T = T; const W = T.width, H = T.height, c = document.getElementById('c').getContext('2d'); let B;
+    const paint = (x, f) => { x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.filter = 'none'; x.clearRect(0, 0, W, H); f(x); };
+    for (const s of T.scenes) if (!Scenes[s.id]) throw Error('ไม่มีฉากชื่อ ' + s.id + ' ใน scenes.js');
+    window.frame = t => { const i = Math.max(0, T.scenes.findLastIndex(s => t >= s.t0 - 1e-6)), s = T.scenes[i], k = i ? P.prog(t, s.t0, FADE) : 1; paint(c, x => Scenes[s.id](x, t, s, T)); if (k < 1) { B ??= P.canvas(W, H); const p = T.scenes[i - 1]; paint(B.getContext('2d'), x => Scenes[p.id](x, t, p, T)); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1 - P.ease(k); c.drawImage(B, 0, 0); c.globalAlpha = 1; } };
+    window.lookAt = (n, t) => { if (!Look[n]) throw Error('ไม่มีภาพทดลองชื่อ ' + n + ' มี: ' + Object.keys(Look)); paint(c, x => Look[n](x, t, W, H)); };
+  }, [T, FADE]); return page;
+}
+const grab = (page, call, arg, type, q) => page.evaluate(([call, arg, type, q]) => { window[call](...arg); return document.getElementById('c').toDataURL(type, q).split(',')[1]; }, [call, arg, type, q]).then(s => Buffer.from(s, 'base64'));
+
+/** วาดเฟรม [a, b) แล้วบีบเป็นไฟล์เดียว */
+async function film(page, file, a, b, call, args) {
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', T.fps, '-i', '-', '-vf', 'scale=in_color_matrix=bt601:in_range=full:out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-threads', '1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', '24000', file], { stdio: ['pipe', 'inherit', 'inherit'] }), end = once(ff, 'close');
+  for (let i = a; i < b; i++) if (!ff.stdin.write(await grab(page, call, args(i / T.fps), 'image/jpeg', .96))) await once(ff.stdin, 'drain');
+  ff.stdin.end(); if ((await end)[0]) throw Error('ffmpeg ทำ ' + file + ' ไม่สำเร็จ');
+}
+const join = (list, file) => { const l = path.join(out, '_list.txt'); fs.writeFileSync(l, list.map(f => `file '${f}'`).join('\n')); const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', l, '-c', 'copy', file], { stdio: 'inherit' }); fs.rmSync(l); if (r.status) throw Error('ต่อวิดีโอไม่สำเร็จ'); };
+
+(async () => {
+  fs.mkdirSync(out, { recursive: true }); const browser = await chromium.launch(), still = opt('still'), W = Math.min(4, require('os').cpus().length);
+  const crew = async (jobs, work) => { const q = [...jobs]; await Promise.all([...Array(Math.min(W, q.length)).keys()].map(async () => { const page = await open(browser); while (q.length) await work(page, q.shift()); })); };
+  if (look && opt('clip')) { const n = Math.round(opt('clip') * T.fps), k = Math.ceil(n / W), name = look.split(',')[0], part = i => path.join(out, `_${name}${i}.mp4`), jobs = [...Array(W).keys()].filter(i => i * k < n); await crew(jobs, (p, i) => film(p, part(i), i * k, Math.min(n, (i + 1) * k), 'lookAt', t => [name, t])); join(jobs.map(part), path.join(out, `look_${name}.mp4`)); jobs.forEach(i => fs.rmSync(part(i))); console.log(path.join(out, `look_${name}.mp4`)); }
+  else if (look) await crew(look.split(','), async (p, q) => { const [n, t = 0] = q.split('@'), f = path.join(out, `look_${q.replace('@', '_')}.png`); fs.writeFileSync(f, await grab(p, 'lookAt', [n, +t], 'image/png')); console.log(f); });
+  else if (still) await crew(still.split(',').map(Number), async (p, t) => { const f = path.join(out, `still_${t.toFixed(2)}.png`); fs.writeFileSync(f, await grab(p, 'frame', [t], 'image/png')); console.log(f); });
+  else {
+    const dir = path.join(out, 'scenes'), only = opt('only')?.split(','), F = t => Math.round(t * T.fps), file = s => path.join(dir, `${T.scenes.indexOf(s)}-${s.id}.mp4`); fs.mkdirSync(dir, { recursive: true });
+    const miss = only?.filter(n => !T.scenes.some(s => s.id === n)); if (miss?.length) throw Error('ไม่มีฉาก ' + miss);
+    const jobs = T.scenes.filter(s => !only || only.includes(s.id) || !fs.existsSync(file(s))).sort((a, b) => b.t1 - b.t0 - a.t1 + a.t0);
+    await crew(jobs, async (p, s) => { const t0 = Date.now(); await film(p, file(s), F(s.t0), F(s.t1), 'frame', t => [t]); console.log(`${s.id} ${F(s.t1) - F(s.t0)} เฟรม ${((Date.now() - t0) / 1000).toFixed(0)} วินาที`); }); join(T.scenes.map(file), path.join(out, 'video.mp4'));
+  }
+  await browser.close();
+})().catch(e => { console.error(e.message || e); process.exit(1); });

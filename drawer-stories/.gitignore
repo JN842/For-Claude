@@ -1,0 +1,7 @@
+out/
+node_modules/
+package-lock.json
+engine/models/
+__pycache__/
+.venv/
+voice/.lock

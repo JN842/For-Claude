@@ -1,0 +1,11 @@
+pythaitts==1.0.0
+onnx
+onnxruntime
+numpy
+scipy
+soundfile
+pyworld
+huggingface_hub
+setuptools<81
+torch
+transformers
