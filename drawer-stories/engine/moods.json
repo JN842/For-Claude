@@ -1,0 +1,23 @@
+{
+  "แอบขำ": "dry humour, amused, barely holding back a laugh",
+  "อ่านป้าย": "reading a shop sign aloud, punchy, comic timing",
+  "เบาลง": {"ask": "softer and gentler, intimate", "pace": [3.6, 5.8]},
+  "จริงจัง": "serious, concerned",
+  "ฉงน": "puzzled, curious, intrigued",
+  "อึ้ง": {"ask": "hushed, stunned, slowly realizing something", "pace": [3.3, 5.4]},
+  "ซึ้ง": {"ask": "tender, heartfelt, deeply moved", "pace": [3.4, 5.4]},
+  "อ่อนโยน": {"ask": "very gentle and loving", "pace": [3.4, 5.6]},
+  "ยิ้ม": {"ask": "soft warm smile", "pace": [3.0, 5.6]},
+  "ยิ้มแย้ม": "bright, smiling, happy",
+  "ร่าเริง": "cheerful, energetic",
+  "เกรงใจ": {"ask": "embarrassed, hesitant, shy", "pace": [3.4, 5.6]},
+  "ดุแบบรัก": "playfully scolding, teasing, loving",
+  "กลบเกลื่อน": "brushing it off with a little chuckle",
+  "ฝืนยิ้ม": "forcing a cheerful tone, hiding tiredness",
+  "เหนื่อยแต่ฝืน": {"ask": "exhausted, voice fading, pretending to be fine", "pace": [3.0, 5.4]},
+  "เป็นห่วง": "worried, anxious",
+  "ตกใจ": "surprised",
+  "เศร้าแต่ยิ้ม": {"ask": "sharing a sad memory with a faint smile", "pace": [3.2, 5.4]},
+  "กลั้นน้ำตา": {"ask": "voice trembling, holding back tears", "pace": [3.0, 5.4]},
+  "ร้องไห้": {"ask": "breaking down, crying softly, voice cracking", "pace": [2.6, 5.2]}
+}

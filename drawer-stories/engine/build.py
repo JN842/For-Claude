@@ -6,19 +6,19 @@
     ... --tidy               ลบเสียงพูดของบรรทัดที่ไม่อยู่ในบทแล้ว
 บทใน script.md คือต้นฉบับเดียว เวลาทุกอย่างคิดจากเสียงพูดจริง
 """
-import hashlib, json, os, pathlib, re, subprocess, sys
+import functools, hashlib, json, os, pathlib, re, subprocess, sys
 import numpy as np, soundfile as sf
 
 E = pathlib.Path(__file__).parent
-VOICES = json.loads((E / "voices.json").read_text("utf8"))
-TAGS = ("พัก", "ช้า", "เพลง", "บรรยากาศ", "เสียง", "ชื่อเรื่อง", "บนจอ")
+VOICES, MOODS = (json.loads((E / f"{n}.json").read_text("utf8")) for n in ("voices", "moods"))
+TAGS = ("พัก", "น้ำเสียง", "เพลง", "บรรยากาศ", "เสียง", "ชื่อเรื่อง", "บนจอ")
 MARK = re.compile(r"\[([^\]:]+?)\s*:\s*([^\]]+)\]")
-VSR, FPS = 24000, 24
+VSR, FPS = 48000, 24
 
 
 def parse(md):
     """บท -> dict(title, gap, tail, scenes=[dict(id, name, look, lines=[dict(who, text, marks, n)])])"""
-    out = dict(title="", gap=.6, tail=6.0, scenes=[]); S = out["scenes"]
+    out = dict(title="", gap=.6, tail=6.0, must=[], scenes=[]); S = out["scenes"]
     def stop(n, m): raise SystemExit(f"script.md บรรทัด {n}: {m}")
     for n, s in enumerate(map(str.strip, md.splitlines()), 1):
         if m := re.match(r"#\s+(.+)", s): out["title"] = m[1]
@@ -27,13 +27,15 @@ def parse(md):
         elif s.startswith(">"):
             if S and (m := re.match(r">\s*ภาพ\s*:\s*(.+)", s)): S[-1]["look"] = m[1]
         elif not S and (m := re.match(r"(จังหวะ|ท้าย)\s*:\s*([\d.]+)", s)): out["gap" if m[1] == "จังหวะ" else "tail"] = float(m[2])
+        elif not S and (m := re.match(r"ต้องชัด\s*:\s*(.+)", s)): out["must"] = m[1].split()
         elif S and (m := re.match(r"([^:\[#>|]{1,30}?)\s*:\s*(.+)", s)):
             if m[1] not in VOICES: stop(n, f"ไม่มีเสียงของ '{m[1]}' ใน engine/voices.json (มี: {', '.join(VOICES)})")
             text, marks, last = "", [], 0
             for k in MARK.finditer(m[2]):
                 if k[1] not in TAGS: stop(n, f"ไม่รู้จักป้าย [{k[1]}: ...] ใช้ได้: {', '.join(TAGS)}")
+                if k[1] == "น้ำเสียง" and k[2].strip() not in MOODS: stop(n, f"ไม่รู้จักน้ำเสียง '{k[2].strip()}' ใช้ได้: {', '.join(MOODS)} (เพิ่มได้ใน engine/moods.json)")
                 text += m[2][last:k.start()] + " "; last = k.end(); marks.append((k[1], k[2].strip(), len(text.split())))
-            S[-1]["lines"].append(dict(who=m[1], text=" ".join((text + m[2][last:]).split()), marks=marks, n=n))
+            text = " ".join((text + m[2][last:]).split()); S[-1]["lines"].append(dict(who=m[1], text=text, marks=marks, n=n, must=[w for w in out["must"] if w in text]))
         elif s and S: stop(n, f"อ่านไม่เข้าใจ: {s[:40]}")
     if not S: raise SystemExit("ไม่พบ '## ฉาก 1: ชื่อฉาก' ในบท")
     return out
@@ -47,32 +49,54 @@ def voice(ln, who=None):
     v = dict(VOICES[who or ln["who"]])
     if "same" in v: v = {**VOICES[v.pop("same")], **v}
     fx = {k: v.pop(k) for k in ("far", "choir") if k in v}
-    if x := tag(ln, "ช้า"): v["speed"] = round(v.get("speed", 1) * float(x), 3)
+    if x := tag(ln, "น้ำเสียง"): v.update(MOODS[x] if isinstance(MOODS[x], dict) else {"ask": MOODS[x]})      # คำกำกับการแสดง กับช่วงความเร็วที่ยอมรับ (พยางค์ต่อวินาที)
+    if ln.get("must"): v["must"] = ln["must"]
     return v, fx
 
 
 # ---------- เสียงพูดที่เลือกแล้วเก็บไว้ใน <ตอน>/voice รันกี่ครั้งก็ได้เสียงเดิม พูดใหม่เฉพาะบรรทัดที่แก้ ----------
-def key(text, v): return hashlib.sha1(json.dumps([text, v], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+@functools.lru_cache(None)
+def face(ref): return hashlib.sha1((E / "cast" / ref).read_bytes()).hexdigest()[:8]      # เปลี่ยนเสียงตัวอย่างของตัวละคร = อัดใหม่ทุกบรรทัดของตัวนั้น
+def key(text, v): return hashlib.sha1(json.dumps([text, face(v["ref"]), v.get("ask")], ensure_ascii=False).encode()).hexdigest()[:12]
 def index(ep): f = pathlib.Path(ep) / "voice/index.json"; return json.loads(f.read_text("utf8")) if f.exists() else {}
 
 
-def keep(ep, k, text, r, **more):
-    """เก็บเสียงหนึ่งบรรทัด (รันพร้อมกันหลายตัวได้: ล็อกไฟล์ก่อนเขียนดัชนี)"""
+def keep(ep, k, text, x, **more):
+    """เก็บเสียงหนึ่งบรรทัด (x = None: แก้แค่ข้อมูล) รันพร้อมกันหลายตัวได้ ล็อกไฟล์ก่อนเขียนดัชนี"""
     import fcntl
-    d = pathlib.Path(ep) / "voice"; d.mkdir(exist_ok=True); g = max(1.0, float(np.abs(r["audio"]).max()) / .99); sf.write(d / f"{k}.flac", r["audio"] / g, VSR, subtype="PCM_16")
-    with open(d / ".lock", "w") as L:
-        fcntl.flock(L, fcntl.LOCK_EX); I = index(ep); rnd = lambda q: [[round(a, 3), round(b, 3), c] for a, b, c in q]
-        I[k] = dict(text=text, gain=round(g, 4), phrases=rnd(r["phrases"]), visemes=rnd(r["visemes"]), **more)
-        (d / "index.json").write_text("{\n" + ",\n".join(f"{json.dumps(a)}: {json.dumps(b, ensure_ascii=False, default=float)}" for a, b in I.items()) + "\n}\n", "utf8")
+    d = pathlib.Path(ep) / "voice"; d.mkdir(exist_ok=True); rnd = lambda q: [[round(a, 3), round(b, 3), c] for a, b, c in q]
+    if x is not None: sf.write(d / f"{k}.flac", x / max(1.0, float(np.abs(x).max()) / .99), VSR, subtype="PCM_16"); more = {q: rnd(z) if q in ("phrases", "visemes") else z for q, z in more.items()}
+    with open(d / ".lock", "w") as L: fcntl.flock(L, fcntl.LOCK_EX); I = index(ep); I[k] = {**I.get(k, {}), "text": text, **more}; save(ep, I)
+
+
+def save(ep, I): (pathlib.Path(ep) / "voice/index.json").write_text("{\n" + ",\n".join(f"{json.dumps(a)}: {json.dumps(b, ensure_ascii=False, default=float)}" for a, b in I.items()) + "\n}\n", "utf8")
 
 
 def take(ep, text, v):
-    k = key(text, v); f = pathlib.Path(ep) / f"voice/{k}.flac"
-    if k not in (I := index(ep)) or not f.exists():
-        from speak import speak
-        old = {q: x for q, x in I.get(k, {}).items() if q in ("heard", "miss", "sure", "at")}      # ไฟล์เสียงหายแต่ดัชนียังอยู่: พูดใหม่ด้วยความเร็วที่เคยเลือกไว้ ได้จังหวะเดิม
-        keep(ep, k, text, speak(text, **dict(v, speed=v.get("speed", 1) * old.get("at", 1))), **old); I = index(ep)
-    return dict(I[k], audio=sf.read(f, dtype="float32")[0] * I[k]["gain"])
+    k = key(text, v); I = index(ep); f = pathlib.Path(ep) / f"voice/{k}.flac"
+    if k not in I or not f.exists(): raise SystemExit(f"ยังไม่มีเสียงของ: {text}\nรัน python engine/listen.py {ep} ก่อน")
+    lo, hi = v.get("pace", (4.3, 6.2)); return brisk(snug(dict(I[k], audio=sf.read(f, dtype="float32")[0]), .18 if lo > 4 else .30), (lo + hi) / 2)
+
+
+def snug(r, most):
+    """หายใจกลางประโยคไม่ให้นานเกินไป: ช่วงเงียบที่ยาวกว่า most วินาที ส่วนที่เกินเหลือ 40% เวลาของคำกับรูปปากเลื่อนตาม"""
+    x = r["audio"]; n = VSR // 100; e = np.sqrt((x[: len(x) // n * n].reshape(-1, n) ** 2).mean(1)); quiet = e < e.max() * .03; a, b = r["phrases"][0][0], r["phrases"][-1][1]; cut = []
+    for q in np.split(np.arange(len(quiet)), np.flatnonzero(np.diff(quiet.astype(int))) + 1):
+        s, t = q[0] / 100, (q[-1] + 1) / 100; drop = (t - s - most) * .6
+        if quiet[q[0]] and drop > .02 and s > a and t < b: cut.append(((s + t - drop) / 2, (s + t + drop) / 2))
+    if not cut: return r
+    y, last, f = [], 0, VSR // 200; ramp = np.linspace(0, 1, f, dtype=np.float32)
+    for s, t in cut: i, j = int(s * VSR), int(t * VSR); y += [x[last:i], x[i:i + f] * (1 - ramp) + x[j:j + f] * ramp]; last = j + f
+    when = lambda t: float(t - sum(min(max(t - s, 0), q - s) for s, q in cut)); move = lambda L: [[when(s), when(t), c] for s, t, c in L]
+    return dict(r, audio=np.concatenate(y + [x[last:]]), phrases=move(r["phrases"]), visemes=move(r["visemes"]))
+
+
+def brisk(r, goal, most=1.12):
+    """บรรทัดที่พูดช้ากว่ากลางช่วง pace ของตัวนั้น เร่งขึ้นไม่เกิน 12% (ระดับเสียงเท่าเดิม) ทั้งเรื่องจะไม่มีบรรทัดเนือยโผล่มา"""
+    k = min(most, goal / r["pace"])
+    if k < 1.02 or len(r["text"]) < 12: return r
+    y = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "f32le", "-ar", str(VSR), "-ac", "1", "-i", "-", "-af", f"atempo={k:.4f}", "-f", "f32le", "-"], input=r["audio"].astype(np.float32).tobytes(), capture_output=True, check=True).stdout
+    fast = lambda L: [[a / k, b / k, c] for a, b, c in L]; return dict(r, audio=np.frombuffer(y, np.float32).copy(), phrases=fast(r["phrases"]), visemes=fast(r["visemes"]))
 
 
 def say(ep, ln):
@@ -88,22 +112,23 @@ def tidy(ep, S):
     """เหลือเสียงใน voice/ เท่าที่บทตอนนี้ใช้"""
     used = {key(ln["text"], voice(ln, w)[0]) for sc in S["scenes"] for ln in sc["lines"] for w in (voice(ln)[1].get("choir") or [None])}; I = index(ep); d = pathlib.Path(ep) / "voice"; old = [k for k in I if k not in used]
     for k in old: (d / f"{k}.flac").unlink(missing_ok=True); del I[k]
-    (d / "index.json").write_text("{\n" + ",\n".join(f"{json.dumps(a)}: {json.dumps(b, ensure_ascii=False)}" for a, b in I.items()) + "\n}\n", "utf8"); print(f"เก็บ {len(I)} บรรทัด ลบ {len(old)}")
+    for f in d.glob("*.flac"): f.stem in I or f.unlink()
+    save(ep, I); print(f"เก็บ {len(I)} บรรทัด ลบ {len(old)}")
 
 
 def timeline(ep, S, say=say):
-    """เรียงทุกบรรทัดลงเวลา -> (timeline, [(เวลาเริ่ม, เสียง 24k, ค่าผสมเสียง, คนพูด)])"""
+    """เรียงทุกบรรทัดลงเวลา -> (timeline, [(เวลาเริ่ม, เสียง 48k, ค่าผสมเสียง, คนพูด)])"""
     tl = dict(title=S["title"], fps=FPS, width=1920, height=1080, scenes=[], lines=[], cues=[]); stems, t, last = [], 0.0, {}
     for i, sc in enumerate(S["scenes"]):
         for j, ln in enumerate(sc["lines"]):
-            r, fx = say(ep, ln); P = r["phrases"]; a0, a1 = max(0, P[0][0] - .03), P[-1][1] + .10; g = float(tag(ln, "พัก", S["gap"])); t += g
+            r, fx = say(ep, ln); P = r["phrases"]; a0, a1 = P[0][0], P[-1][1] + .24; g = float(tag(ln, "พัก", S["gap"])); t += g
             if j == 0: tl["scenes"].append(dict(id=sc["id"], t0=0 if i == 0 else round(t - max(.3, min(g - .6, 2.2)), 3)))      # ภาพเปลี่ยนก่อนพูด เผื่อให้คนดูมองฉากใหม่
-            sh = lambda x: round(x - a0 + t, 3); h = min(a0, .06)      # เสียงจริงเริ่มก่อนเวลาที่โมเดลบอกราว 60 ms
-            x = r["audio"][int((a0 - h) * VSR): int((a1 + (.2 if "choir" in fx else 0)) * VSR)].copy(); f = int(.02 * VSR); x[-f:] *= np.linspace(1, 0, f); x[:f] *= np.linspace(0, 1, f)
+            sh = lambda x: round(x - a0 + t, 3); h = min(a0, .07)      # เผื่อลมหายใจก่อนคำแรกกับหางเสียงคำสุดท้าย
+            x = r["audio"][int((a0 - h) * VSR): int((a1 + (.2 if "choir" in fx else 0)) * VSR)].copy(); f, b = int(.012 * VSR), min(len(x), int(.18 * VSR)); x[:f] *= np.linspace(0, 1, f); x[-b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 1.5
             stems.append((t - h, x, fx, ln["who"]))
             tl["lines"].append(dict(who=ln["who"], scene=i, text=ln["text"], t0=sh(P[0][0]), t1=sh(P[-1][1]), phrases=[[sh(a), sh(b), c] for a, b, c in P], visemes=[[sh(a), sh(b), c] for a, b, c in r["visemes"]]))
             for k, x, q in ln["marks"]:
-                if k in ("พัก", "ช้า"): continue
+                if k in ("พัก", "น้ำเสียง"): continue
                 at = sh(P[q][0] if q < len(P) else P[-1][1])
                 if m := re.fullmatch(r"(.+?)\s*([+-]\d*\.?\d+)", x): x = m[1]; at = round(max(0, at + float(m[2])), 3)      # [เสียง: ขีด +0.5] = ช้ากว่าตรงนั้น .5 วิ
                 if k in ("เพลง", "บรรยากาศ"): at = last[k] = round(max(at, last.get(k, -1) + .05), 3)      # เพลงใหม่ต้องมาหลังเพลงก่อนหน้าในบทเสมอ ไม่งั้น 'เงียบ' ของฉากก่อนจะมาทับ
@@ -115,11 +140,14 @@ def timeline(ep, S, say=say):
 
 
 def subtitles(tl):
-    """ซับไตเติล .srt อัปขึ้น YouTube ได้เลย"""
-    ts = lambda t: "{:02d}:{:02d}:{:02d},{:03d}".format(int(t // 3600), int(t // 60 % 60), int(t % 60), int(round(t % 1 * 1000)) % 1000); L = tl["lines"]; out = []
-    for i, l in enumerate(L):
-        end = min(l["t1"] + .7, L[i + 1]["t0"] - .08 if i + 1 < len(L) else 9e9); out.append(f"{i + 1}\n{ts(max(0, l['t0'] - .05))} --> {ts(max(end, l['t0'] + .5))}\n{l['text']}\n")
-    return "\n".join(out)
+    """ซับไตเติล .srt อัปขึ้น YouTube ได้เลย บรรทัดยาวแบ่งตรงเว้นวรรค ขึ้นพร้อมคำที่พูด"""
+    ts = lambda t: "{:02d}:{:02d}:{:02d},{:03d}".format(*(lambda m: (m // 3600000, m // 60000 % 60, m // 1000 % 60, m % 1000))(int(round(t * 1000)))); L = []
+    for l in tl["lines"]:
+        S = [[]]
+        for p in l["phrases"]: S = S + [[p]] if S[-1] and sum(len(q[2]) + 1 for q in S[-1]) + len(p[2]) > 42 else S[:-1] + [S[-1] + [p]]
+        if len(S) > 1 and sum(len(q[2]) for q in S[-1]) < 12 and len(S[-2]) > 1: S[-1].insert(0, S[-2].pop())      # ไม่ให้คำสุดท้ายค้างอยู่คำเดียว
+        L += [(q[0][0], q[-1][1], " ".join(p[2] for p in q)) for q in S]
+    return "\n".join(f"{i + 1}\n{ts(max(0, a - .05))} --> {ts(max(min(b + .7, L[i + 1][0] - .08 if i + 1 < len(L) else 9e9), a + .4))}\n{x}\n" for i, (a, b, x) in enumerate(L))
 
 
 clock = lambda t: f"{int(t // 60)}:{t % 60:04.1f}"
@@ -133,10 +161,13 @@ def main(ep, audio_only=False, only=None, first=None):
         k = next((i for i, s in enumerate(S["scenes"]) if s["id"] == first), None)
         if k is None: raise SystemExit(f"ไม่มีฉาก {first}")
         S["scenes"] = S["scenes"][k:]
+    import listen
+    new = {key(ln["text"], v): (f"{sc['id']}:{j} {w or ln['who']}", ln["text"], v) for sc in S["scenes"] for j, ln in enumerate(sc["lines"]) for w in (voice(ln)[1].get("choir") or [None]) for v in [voice(ln, w)[0]]}; I = index(ep)
+    if new := [q for k, q in new.items() if k not in I or not (ep / f"voice/{k}.flac").exists()]: listen.record(ep, new)      # บรรทัดที่แก้หรือเพิ่ม อัดเสียงให้เอง
     tl, stems = timeline(ep, S); name = "part-" + first if first else ep.name
     (out / "timeline.json").write_text(json.dumps(tl, ensure_ascii=False, indent=1), "utf8"); (out / f"{name}.srt").write_text(subtitles(tl), "utf8")
     for s in tl["scenes"]: print(f"{clock(s['t0'])} - {clock(s['t1'])}  {s['id']}")
-    print(f"พูด {len(tl['lines'])} บรรทัด จบที่ {clock(tl['spoken'])} ทั้งตอน {clock(tl['duration'])}", flush=True)
+    print(f"พูด {len(tl['lines'])} บรรทัด จบที่ {clock(tl['spoken'])} ทั้งตอน {clock(tl['duration'])} เงียบ {100 - 100 * sum(l['t1'] - l['t0'] for l in tl['lines']) / tl['spoken']:.0f}%", flush=True)
     shots = None if audio_only else subprocess.Popen(["node", E / "render.cjs", ep, *(["--only", only] if only else [])])      # วาดภาพไปพร้อมกับผสมเสียง
     y = sound.mix(tl, stems, out); sf.write(out / "mix.wav", y, sound.SR, subtype="PCM_24")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", out / "mix.wav", "-c:a", "libmp3lame", "-b:a", "128k", out / f"{name}.mp3"], check=True); print("เสียง ->", out / f"{name}.mp3")

@@ -8,14 +8,15 @@ import numpy as np, soundfile as sf
 from scipy.ndimage import maximum_filter1d, minimum_filter1d
 from scipy.signal import butter, fftconvolve, lfilter, resample_poly, sosfilt
 
-SR, OUT = 48000, 48000
-FS = 24000                                             # ทำงานภายในที่ 24 kHz เท่าเสียงพูด
+SR = 48000                                             # เสียงพูดกับไฟล์ที่ส่งออก
+FS = 24000                                             # เพลง บรรยากาศ เสียงประกอบ ทำที่ 24 kHz พอ (เบาและนุ่มอยู่แล้ว)
 db = lambda x: 10 ** (x / 20)
 T = lambda d: np.arange(int(d * FS)) / FS
 hz = lambda m: 440 * 2 ** ((m - 69) / 12)
 dice = lambda name: np.random.default_rng(int(hashlib.sha1(name.encode()).hexdigest()[:8], 16))      # สุ่มแบบเดิมทุกครั้ง เสียงจะไม่เปลี่ยนเองตอนทำใหม่
-_f = lambda x, w, kind, o: sosfilt(butter(o, w, kind, fs=FS, output="sos"), x)
-low, high, band = (lambda x, f, o=2: _f(x, f, "low", o)), (lambda x, f, o=2: _f(x, f, "high", o)), (lambda x, a, b, o=2: _f(x, [a, b], "band", o))
+_f = lambda x, w, kind, o, fs: sosfilt(butter(o, w, kind, fs=fs, output="sos"), x)
+low, high, band = (lambda x, f, o=2, fs=FS: _f(x, f, "low", o, fs)), (lambda x, f, o=2, fs=FS: _f(x, f, "high", o, fs)), (lambda x, a, b, o=2, fs=FS: _f(x, [a, b], "band", o, fs))
+up, down = (lambda x: resample_poly(x, 2, 1, axis=-1)), (lambda x: resample_poly(x, 1, 2, axis=-1))
 rms = lambda x: float(np.sqrt((np.asarray(x, float) ** 2).mean()) + 1e-12)
 def top(x): x = np.atleast_2d(x); w = int(.03 * FS); return float(np.sqrt(max(np.convolve((q ** 2), np.ones(w) / w, "same").max() for q in x)) + 1e-12)      # ช่วง 30 ms ที่ดังที่สุด ใช้ตั้งความดังของเสียงสั้นๆ
 
@@ -99,18 +100,18 @@ def tune(b, notes, g=.8, inst="p", shift=0): return [(b + s, inst, m + shift, g 
 def m_drawer(turn):      # เปิดลิ้นชัก: เปียโนตัวเดียว เริ่มโปร่งมาก จบเอง ไม่วน
     ev = []
     for i, (c, n) in enumerate(THEME): ev += tune(4 * i, n, .78) + (arp(4 * i, c, .30, steps=((0, 0), (1, 1), (2, 2)) if i < 3 else ARP[::1] if i < 7 else ((0, 0), (.4, 1), (.8, 2), (1.2, 4))))
-    return ev, 60 / 66, 32, False
+    return ev, 60 / 78, 32, False
 
 
 def m_old(turn):         # วันเก่า: ขิมสามจังหวะ
     ev = []; mel = [("G", (74, 76, 79)), ("Em", (83, 81, 79)), ("G", (76, 79, 81)), ("A", (81, None, None)), ("DF", (74, 76, 79)), ("G", (83, 81, 79)), ("Em", (76, 74, 71)), ("G", (74, None, None))]
     for i, (c, n) in enumerate(mel): ev += [(3 * i + j, "k", m - 5, .8 if j == 0 else .62) for j, m in enumerate(n) if m] + [(3 * i, "g", CH[c][0], .50), (3 * i + 1, "g", CH[c][2], .30), (3 * i + 2, "g", CH[c][3], .30)]
-    return ev, 60 / 92, 24, True
+    return ev, 60 / 104, 24, True
 
 
-def m_riddle(turn):      # ปริศนา: กีตาร์ทีละตัว เว้นว่างเยอะ
-    ev = [(b, "g", m, g) for b, m, g in ((0, 52, .6), (1.5, 67, .5), (3, 71, .5), (4.5, 69, .45), (5.5, 67, .45), (8, 47, .6), (9.5, 66, .5), (11, 69, .5), (12.5, 74, .5), (13.5, 71, .4))]
-    return ev + [(b, "k", m, .3) for b, m in ((6.5, 76), (14.5, 78))], 60 / 80, 16, True
+def m_riddle(turn):      # ปริศนา: กีตาร์ย่องทีละก้าว ขิมแอบถาม
+    ev = [(b, "g", m, g) for b, m, g in ((0, 52, .6), (1, 59, .3), (1.5, 67, .5), (2.5, 59, .28), (3, 71, .5), (4, 52, .5), (4.5, 69, .45), (5.5, 67, .45), (6, 59, .28), (8, 47, .6), (9, 54, .3), (9.5, 66, .5), (10.5, 54, .28), (11, 69, .5), (12, 47, .5), (12.5, 74, .5), (13.5, 71, .4), (14, 54, .28))]
+    return ev + [(b, "k", m, .3) for b, m in ((6.5, 76), (7, 79), (14.5, 78), (15, 74))], 60 / 96, 16, True
 
 
 def m_walk(turn):        # เดินหา: กีตาร์ก้าวเท้า แต่ละครั้งที่กลับมามีเครื่องเพิ่มหนึ่งอย่าง
@@ -118,7 +119,7 @@ def m_walk(turn):        # เดินหา: กีตาร์ก้าวเ
     for i, c in enumerate(("D", "Bm", "G", "A") * 2):
         b = 4 * i; ev += [(b, "g", CH[c][0], .62), (b + 1, "g", CH[c][2], .34), (b + 1.5, "g", CH[c][3], .30), (b + 2, "g", CH[c][1], .50), (b + 3, "g", CH[c][3], .34), (b + 3.5, "g", CH[c][2], .28)]
         if i >= (0 if turn else 4): ev += tune(b, mel[i % 4], .50, "k" if turn == 1 else "p", 0)
-    return ev, 60 / 98, 32, True
+    return ev, 60 / 108, 32, True
 
 
 def m_six(turn):         # หกโมงเย็น: โน้ตเดียวซ้ำเหมือนนับอาทิตย์ แล้วทำนองค่อยๆ มา
@@ -127,14 +128,14 @@ def m_six(turn):         # หกโมงเย็น: โน้ตเดีย
         b = 4 * i; ev += [(b + q, "p", 69 if c not in ("G", "Em") else 71, .30 if q else .38) for q in range(4)] + [(b, "p", CH[c][0], .5), (b + 2, "p", CH[c][1], .26)]
         if i >= 3: ev.append((b, "s", CH[c][1:4], (.30 + .04 * min(6, i - 3), 4)))
         if 6 <= i < 14: ev += tune(b, THEME[i - 6][1], .56)
-    return ev, 60 / 58, 64, True
+    return ev, 60 / 62, 64, True
 
 
 def m_sun(turn):         # พระอาทิตย์: ทำนองเต็มครั้งแรกของเรื่อง
     ev = [(0, "s", CH["D"][1:4], (.45, 8))] + arp(0, "D", .30) + arp(4, "D", .30)
     for i, (c, n) in enumerate(THEME + HIGH):
         b = 8 + 4 * i; ev += tune(b, n, .80 if i < 8 else .88) + arp(b, c, .32) + [(b, "s", CH[c][1:4] if i < 8 else CH[c][1:5], (.5 if i < 8 else .72, 4))]
-    return ev, 60 / 63, 72, True
+    return ev, 60 / 66, 72, True
 
 
 def m_home(turn):        # กลับบ้าน: กีตาร์เดินสบาย เปียโนร้องทำนอง ขิมแทรก
@@ -142,7 +143,7 @@ def m_home(turn):        # กลับบ้าน: กีตาร์เดิ
     for i, (c, n) in enumerate([("D", ()), ("G", ())] + THEME + HIGH):
         b = 4 * i; ev += arp(b, c, .44, "g", st) + tune(b, n, .70) + [(b, "s", CH[c][1:4], (.38, 4))]
         if i >= 6 and i % 2: ev += [(b + 2.5, "k", CH[c][3] + 12, .34), (b + 3, "k", CH[c][4] + 12, .34)]
-    return ev, 60 / 82, 72, True
+    return ev, 60 / 94, 72, True
 
 
 def m_close(turn):       # ปิดท้าย: วรรคสุดท้ายของทำนอง ช้าลงจนหยุด
@@ -278,17 +279,18 @@ def fx_whistle(r):
 
 
 SFX = {"ลิ้นชัก": (lambda r: join((0, slide(1.25, r, True)), (1.22, knock(r, .10))), -25, .5), "ลิ้นชักปิด": (lambda r: join((0, slide(.62, r, False)), (.60, knock(r, .16))), -22, .5),
-       "กรรไกร": (fx_snips, -29, .35), "ขีด": (lambda r: pencil(.24, r), -28, .15), "ขีดวง": (fx_circle, -29, .15), "เตือน": (fx_alarm, -26, .5), "นกหวีด": (fx_whistle, -29, .7)}      # ชื่อ: (ฟังก์ชัน, ความดัง dB, ก้อง)
+       "กรรไกร": (fx_snips, -29, .35), "ขีด": (lambda r: pencil(.24, r), -28, .15), "ขีดวง": (fx_circle, -29, .15), "แกรก": (lambda r: band(pencil(.26, r), 420, 3000, 3), -30, .05), "เตือน": (fx_alarm, -26, .5), "นกหวีด": (fx_whistle, -29, .7)}      # ชื่อ: (ฟังก์ชัน, ความดัง dB, ก้อง)
 
 
 # ---------- ผสม ----------
 def polish(v):
-    """เสียงพูด: ตัดเสียงอู้ เติมความชัดนิดเดียว อัดให้ดังสม่ำเสมอ"""
-    v = high(v, 75); v = v + .22 * band(v, 2300, 5000); e = np.sqrt(lfilter([1 - .997], [1, -.997], v ** 2) + 1e-9); v = v * np.minimum(1, (e / db(-24)) ** -.4)
-    a = np.abs(v) > .15 * np.abs(v).max(); return v * db(-19) / rms(v[a])
+    """เสียงพูด 48k: ตัดเสียงอู้ เติมความชัดนิดเดียว กดเสียง ส ซ ที่แหลมเกิน หรี่เสียงซ่าระหว่างคำ อัดให้ดังสม่ำเสมอ"""
+    k = 1 - 1 / (.007 * SR); env = lambda x, a=k: np.sqrt(lfilter([1 - a], [1, -a], x ** 2) + 1e-12)
+    v = high(v, 75, fs=SR); v = v * db(-20) / rms(v[np.abs(v) > .15 * np.abs(v).max()]); v = v + .15 * band(v, 2300, 5000, fs=SR); s = high(v, 5600, fs=SR); v = v - s * (1 - np.minimum(1, (env(s, 1 - 1 / (.003 * SR)) / db(-32)) ** -.6))
+    e = env(v); v = v * np.minimum(1, (np.maximum(e, env(v[::-1])[::-1]) / db(-44)) ** .7) * np.minimum(1, (e / db(-23)) ** -.4); return v * db(-19) / rms(v[np.abs(v) > .15 * np.abs(v).max()])
 
 
-def phone(v): v = band(v, 380, 3000, 3); v = np.tanh(3 * v / (np.abs(v).max() + 1e-9)); return v * db(-22) / rms(v[np.abs(v) > .05])
+def phone(v): v = band(v, 380, 3000, 3, SR); v = np.tanh(3 * v / (np.abs(v).max() + 1e-9)); return v * db(-22) / rms(v[np.abs(v) > .05])
 
 
 def lanes(cues, kind, N, make, cross):
@@ -305,21 +307,21 @@ def lanes(cues, kind, N, make, cross):
 
 def mix(tl, stems, out=None):
     """timeline + เสียงพูดทุกบรรทัด -> สเตอริโอ 48k ดังมาตรฐาน YouTube"""
-    N = int(tl["duration"] * FS); vo = np.zeros(N); wet = np.zeros(N); talk = []
+    N = int(tl["duration"] * FS); vo = np.zeros(2 * N); wet = np.zeros(2 * N); talk = []
     for t0, x, fx, who in stems:
-        x = polish(x.astype(float)); talk += [x] if len(x) > FS else []; x = phone(x) if fx.get("far") else x; s = int(t0 * FS); e = min(N, s + len(x)); vo[s:e] += x[: e - s]; wet[s:e] += x[: e - s] * (.05 if who == "ผู้เล่า" else .16)
+        x = polish(x.astype(float)); talk += [down(x)] if len(x) > SR else []; x = phone(x) if fx.get("far") else x; s = int(t0 * SR); e = min(2 * N, s + len(x)); vo[s:e] += x[: e - s]; wet[s:e] += x[: e - s] * (.05 if who.startswith("ผู้เล่า") else .16)
     names = {c["name"] for c in tl["cues"] if c["kind"] == "เพลง"} - set(MUSIC) - {"เงียบ"} | {c["name"] for c in tl["cues"] if c["kind"] == "เสียง"} - set(SFX)
     if names: raise SystemExit(f"ไม่รู้จักเพลง/เสียง {', '.join(names)} · เพลงที่มี: {', '.join(MUSIC)} · เสียงที่มี: {', '.join(SFX)}")
-    voice = np.stack([vo, vo]) + (hall(np.stack([wet, wet]), 1.0, .5, 3200) - wet)
+    wet = down(np.stack([wet, wet])); voice = vo + up(hall(wet, 1.0, .5, 3200) - wet)
     mu = lanes(tl["cues"], "เพลง", N, song, 2.4); am = lanes(tl["cues"], "บรรยากาศ", N, lambda name, n, _: place(name, n, talk), 1.4)
     fx = np.zeros((2, N))
     for i, c in enumerate(q for q in tl["cues"] if q["kind"] == "เสียง"):
         f, g, room = SFX[c["name"]]; x = f(dice(f"{c['name']}{i}")); x = np.concatenate([x, np.zeros(int(.8 * FS))]); x = hall(np.stack([x, x]), room, 1.1, 3000); x *= db(g) / top(x); s = max(0, int(c["t"] * FS)); e = min(N, s + x.shape[1]); fx[:, s:e] += x[:, : e - s]
-    lv = maximum_filter1d(np.abs(vo[: N // 240 * 240]).reshape(-1, 240).max(1), 61); k = np.hanning(75); duck = np.convolve(np.pad(np.clip(lv / .06, 0, 1), 37, "edge"), k / k.sum(), "valid"); duck = np.interp(np.arange(N), np.arange(len(duck)) * 240 + 120, duck)      # หรี่เพลงนุ่มๆ ก่อนพูดและคืนหลังพูดจบ
-    mu *= db(-6 * duck); am *= db(-2.5 * duck); y = voice + mu + am + fx
+    lv = maximum_filter1d(np.abs(vo[: N // 240 * 480]).reshape(-1, 480).max(1), 61); k = np.hanning(75); duck = np.convolve(np.pad(np.clip(lv / .06, 0, 1), 37, "edge"), k / k.sum(), "valid"); duck = np.interp(np.arange(N), np.arange(len(duck)) * 240 + 120, duck)      # หรี่เพลงนุ่มๆ ก่อนพูดและคืนหลังพูดจบ
+    mu *= db(-6 * duck); am *= db(-2.5 * duck); y = voice + up(mu + am + fx)
     if out:
-        for n, x in (("voice", voice), ("music", mu), ("place", am), ("fx", fx)): sf.write(pathlib.Path(out) / f"stem-{n}.flac", (x / max(1, np.abs(x).max())).T.astype(np.float32), FS)
-    return master(np.stack([resample_poly(q, 2, 1) for q in y], 1), pathlib.Path(out or "."))
+        for n, x in (("voice", voice), ("music", mu), ("place", am), ("fx", fx)): sf.write(pathlib.Path(out) / f"stem-{n}.flac", (x / max(1, np.abs(x).max())).T.astype(np.float32), SR if n == "voice" else FS)
+    return master(y.T, pathlib.Path(out or "."))
 
 
 def lufs(f): return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(f), "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr)[-1])

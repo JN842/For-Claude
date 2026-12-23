@@ -5,3 +5,4 @@ engine/models/
 __pycache__/
 .venv/
 voice/.lock
+engine/cast/audition/

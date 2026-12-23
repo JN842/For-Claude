@@ -1,11 +1,20 @@
+# เสียงพูด (ลง voxcpm แยกด้วย --no-deps ดู CLAUDE.md)
+torch==2.11.*
+torchaudio==2.11.*
+transformers>=5,<6
+einops
+librosa
+pydantic
+safetensors
+sentencepiece
+tqdm
+huggingface_hub
+# คำอ่านภาษาไทย
 pythaitts==1.0.0
-onnx
-onnxruntime
+pythainlp
+# เพลง มิกซ์ วิเคราะห์เสียง
 numpy
 scipy
 soundfile
 pyworld
-huggingface_hub
 setuptools<81
-torch
-transformers

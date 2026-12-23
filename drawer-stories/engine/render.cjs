@@ -2,11 +2,11 @@
 //   node engine/render.cjs <ตอน>                       ทั้งตอน (ไม่มีเสียง) -> out/video.mp4
 //   node engine/render.cjs <ตอน> --only pier,ward      วาดใหม่เฉพาะฉากที่แก้ แล้วต่อทั้งตอน
 //   node engine/render.cjs <ตอน> --still 0.5,63        ภาพนิ่งตามวินาที
-//   node engine/render.cjs <ตอน> --look drawer,cast    ภาพทดลองใน look.js (ไม่ต้องมีเสียง)   --look drawer --clip 12 = ทำเป็นคลิปยาว 12 วินาที
+//   node engine/render.cjs <ตอน> --look drawer,cast    ภาพทดลองใน look.js (ถ้าทำเสียงร่างแล้ว ใช้เวลาจาก window.T ได้)   --look drawer --clip 12 = ทำเป็นคลิปยาว 12 วินาที
 const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process'), { once } = require('events');
 const { chromium } = require('playwright');
 const E = __dirname, ep = path.resolve(process.argv[2]), out = path.join(ep, 'out'), opt = n => { const i = process.argv.indexOf('--' + n); return i < 0 ? null : process.argv[i + 1]; };
-const look = opt('look'), T = look ? { fps: 24, width: 1920, height: 1080, scenes: [] } : JSON.parse(fs.readFileSync(path.join(out, 'timeline.json'), 'utf8'));
+const look = opt('look'), tl = path.join(out, 'timeline.json'), T = { fps: 24, width: 1920, height: 1080, lines: [], cues: [], ...(look && !fs.existsSync(tl) ? {} : JSON.parse(fs.readFileSync(tl, 'utf8'))), ...(look ? { scenes: [] } : {}) };
 const FADE = .9;      // วินาทีที่ภาพสองฉากซ้อนกันตอนเปลี่ยนฉาก
 const css = ['Mali', 'Trirong'].flatMap(f => [400, 600].flatMap(w => [['thai', 'U+0E01-0E5B,U+200C-200D,U+25CC'], ['latin', 'U+0000-00FF,U+2000-206F']].map(([s, r]) => `@font-face{font-family:${f};font-weight:${w};unicode-range:${r};src:url(data:font/woff2;base64,${fs.readFileSync(path.join(E, `fonts/${f.toLowerCase()}-${s}-${w}-normal.woff2`)).toString('base64')})}`))).join('');
 const files = [...['paint.js', 'things.js', 'people.js', 'places.js'].map(f => path.join(E, f)), path.join(ep, look ? 'look.js' : 'scenes.js')].filter(f => fs.existsSync(f));

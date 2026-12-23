@@ -2,9 +2,12 @@
 const Look = (() => {
   const { TAU, C, box, seg, shape, pencil, noise, soft, prog, ease, clamp, lerp, at, text, finish, glow, dust } = P, T = Things;
 
-  /** ภาพเปิดช่อง (ฉาก 1 ของตอนนี้) เวลาตรงกับเสียงร่าง */
+  /** ภาพเปิดช่อง (ฉาก 1 ของตอนนี้) เวลาทั้งหมดมาจากเสียงร่าง ถ้ายังไม่ทำเสียงใช้เวลาประมาณ */
   const ARTS = [{ name: 'fish', marks: 3, sun: 1, s: .84 }, { name: 'umbrella', marks: 7, sun: 1, s: .95 }, { name: 'scissors', marks: 1, sun: 1, s: .95 }, { name: 'rooster', marks: 5, sun: 1 }];
-  const drawer = (c, t) => Places.opening(c, t, { arts: ARTS, title: ['สมุดที่ไม่เคย', 'ทวงใคร'], flips: [[6.2, 1], [8.6, 1], [10.7, 1], [12.6, 1], [14.7, -4]], write: 17.3, dur: 21 });
+  const drawer = (c, t) => {
+    const L = window.T.lines.filter(l => l.scene === 0), [a, b, d] = L.length ? L : [{ t0: 2.8, t1: 8 }, { t0: 8.6, t1: 13 }, { t0: 13.8, t1: 17 }], write = window.T.cues.find(q => q.kind === 'ชื่อเรื่อง')?.t ?? d.t1 + .4;
+    Places.opening(c, t, { arts: ARTS, title: ['สมุดที่ไม่เคย', 'ทวงใคร'], flips: [[a.t0 + .5, 1], [lerp(a.t0, a.t1, .62), 1], [b.t0 + .2, 1], [lerp(b.t0, b.t1, .6), 1], [d.t0 - .3, -4]], write, dur: write + 4 });
+  };
 
   /** ลายมือยาย: รูปในสมุดที่ใช้แทนชื่อคน */
   function pages(c, t, W, H) {
