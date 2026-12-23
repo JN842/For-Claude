@@ -18,7 +18,7 @@ VSR, FPS = 48000, 24
 
 def parse(md):
     """บท -> dict(title, gap, tail, scenes=[dict(id, name, look, lines=[dict(who, text, marks, n)])])"""
-    out = dict(title="", gap=.6, tail=6.0, must=[], scenes=[]); S = out["scenes"]
+    out = dict(title="", gap=.6, tail=6.0, must=[], say={}, scenes=[]); S = out["scenes"]
     def stop(n, m): raise SystemExit(f"script.md บรรทัด {n}: {m}")
     for n, s in enumerate(map(str.strip, md.splitlines()), 1):
         if m := re.match(r"#\s+(.+)", s): out["title"] = m[1]
@@ -28,6 +28,7 @@ def parse(md):
             if S and (m := re.match(r">\s*ภาพ\s*:\s*(.+)", s)): S[-1]["look"] = m[1]
         elif not S and (m := re.match(r"(จังหวะ|ท้าย)\s*:\s*([\d.]+)", s)): out["gap" if m[1] == "จังหวะ" else "tail"] = float(m[2])
         elif not S and (m := re.match(r"ต้องชัด\s*:\s*(.+)", s)): out["must"] = m[1].split()
+        elif not S and (m := re.match(r"อ่านว่า\s*:\s*(.+)", s)): out["say"] = {a.strip(): b.strip() for a, b in (q.split("=") for q in m[1].split(","))}
         elif S and (m := re.match(r"([^:\[#>|]{1,30}?)\s*:\s*(.+)", s)):
             if m[1] not in VOICES: stop(n, f"ไม่มีเสียงของ '{m[1]}' ใน engine/voices.json (มี: {', '.join(VOICES)})")
             text, marks, last = "", [], 0
@@ -35,7 +36,7 @@ def parse(md):
                 if k[1] not in TAGS: stop(n, f"ไม่รู้จักป้าย [{k[1]}: ...] ใช้ได้: {', '.join(TAGS)}")
                 if k[1] == "น้ำเสียง" and k[2].strip() not in MOODS: stop(n, f"ไม่รู้จักน้ำเสียง '{k[2].strip()}' ใช้ได้: {', '.join(MOODS)} (เพิ่มได้ใน engine/moods.json)")
                 text += m[2][last:k.start()] + " "; last = k.end(); marks.append((k[1], k[2].strip(), len(text.split())))
-            text = " ".join((text + m[2][last:]).split()); S[-1]["lines"].append(dict(who=m[1], text=text, marks=marks, n=n, must=[w for w in out["must"] if w in text]))
+            text = " ".join((text + m[2][last:]).split()); S[-1]["lines"].append(dict(who=m[1], text=text, marks=marks, n=n, must=[w for w in out["must"] if w in text], say={a: b for a, b in out["say"].items() if a in text}))
         elif s and S: stop(n, f"อ่านไม่เข้าใจ: {s[:40]}")
     if not S: raise SystemExit("ไม่พบ '## ฉาก 1: ชื่อฉาก' ในบท")
     return out
@@ -50,7 +51,7 @@ def voice(ln, who=None):
     if "same" in v: v = {**VOICES[v.pop("same")], **v}
     fx = {k: v.pop(k) for k in ("far", "choir") if k in v}
     if x := tag(ln, "น้ำเสียง"): v.update(MOODS[x] if isinstance(MOODS[x], dict) else {"ask": MOODS[x]})      # คำกำกับการแสดง กับช่วงความเร็วที่ยอมรับ (พยางค์ต่อวินาที)
-    if ln.get("must"): v["must"] = ln["must"]
+    v.update({k: ln[k] for k in ("must", "say") if ln.get(k)})
     return v, fx
 
 
@@ -75,7 +76,8 @@ def save(ep, I): (pathlib.Path(ep) / "voice/index.json").write_text("{\n" + ",\n
 def take(ep, text, v):
     k = key(text, v); I = index(ep); f = pathlib.Path(ep) / f"voice/{k}.flac"
     if k not in I or not f.exists(): raise SystemExit(f"ยังไม่มีเสียงของ: {text}\nรัน python engine/listen.py {ep} ก่อน")
-    lo, hi = v.get("pace", (4.3, 6.2)); return brisk(snug(dict(I[k], audio=sf.read(f, dtype="float32")[0]), .18 if lo > 4 else .30), (lo + hi) / 2)
+    lo, hi = v.get("pace", (4.3, 6.2)); soft = lo <= 4      # ช่วงซึ้งปล่อยให้หายใจ ช่วงเล่าปกติกระชับกว่า
+    return steady(snug(dict(I[k], audio=sf.read(f, dtype="float32")[0]), .30 if soft else .18), lo + (hi - lo) * (.5 if soft else .65), hi, 1.10 if soft else 1.17)
 
 
 def snug(r, most):
@@ -91,10 +93,10 @@ def snug(r, most):
     return dict(r, audio=np.concatenate(y + [x[last:]]), phrases=move(r["phrases"]), visemes=move(r["visemes"]))
 
 
-def brisk(r, goal, most=1.12):
-    """บรรทัดที่พูดช้ากว่ากลางช่วง pace ของตัวนั้น เร่งขึ้นไม่เกิน 12% (ระดับเสียงเท่าเดิม) ทั้งเรื่องจะไม่มีบรรทัดเนือยโผล่มา"""
-    k = min(most, goal / r["pace"])
-    if k < 1.02 or len(r["text"]) < 12: return r
+def steady(r, goal, top, most):
+    """จังหวะสม่ำเสมอทั้งเรื่อง: บรรทัดที่ช้ากว่า goal (พยางค์ต่อวินาที) เร่งขึ้นไม่เกิน most เท่า บรรทัดที่รัวเกิน top ผ่อนลงไม่เกิน 14% ระดับเสียงเท่าเดิม"""
+    p = r["pace"]; k = min(most, goal / p) if p < goal else max(.86, min(1, top / p))
+    if abs(k - 1) < .02 or len(r["text"]) < 12: return r
     y = subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "f32le", "-ar", str(VSR), "-ac", "1", "-i", "-", "-af", f"atempo={k:.4f}", "-f", "f32le", "-"], input=r["audio"].astype(np.float32).tobytes(), capture_output=True, check=True).stdout
     fast = lambda L: [[a / k, b / k, c] for a, b, c in L]; return dict(r, audio=np.frombuffer(y, np.float32).copy(), phrases=fast(r["phrases"]), visemes=fast(r["visemes"]))
 

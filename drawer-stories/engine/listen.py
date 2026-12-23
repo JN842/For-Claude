@@ -167,13 +167,19 @@ def clean(x, text, v):
     return r, x
 
 
+def aloud(text, v):
+    """คำที่นักพากย์อ่านผิด เขียนตามเสียงให้อ่าน (หัวบท อ่านว่า: น้าอร = น้าออน) ซับไตเติลยังสะกดตามบท"""
+    for a, b in v.get("say", {}).items(): text = text.replace(a, b)
+    return text
+
+
 def record(ep, jobs, takes=2, keep=False):
     """jobs = [(ป้ายบอกตำแหน่ง, ข้อความ, ค่าเสียง)] อัดทีเดียวทั้งหมด เก็บแบบที่ดีที่สุดของแต่ละบรรทัด · keep = ของเดิมอยู่ในการแข่งขันด้วย"""
     import build
     from actor import Actor
     I = build.index(ep); W = []; t0 = time.time()
     for k in range(takes):
-        for i, (_, text, v) in enumerate(jobs): W.append((i, dict(text=text, ask=v.get("ask"), ref=v.get("ref") and str(E / "cast" / v["ref"]), seed=1 + k + (I.get(build.key(text, v), {}).get("tried", 0) if keep else 0), most=int(len(text) * .7) + 24)))
+        for i, (_, text, v) in enumerate(jobs): W.append((i, dict(text=aloud(text, v), ask=v.get("ask"), ref=v.get("ref") and str(E / "cast" / v["ref"]), seed=1 + k + (I.get(build.key(text, v), {}).get("tried", 0) if keep else 0), most=int(len(text) * .7) + 24)))
     W.sort(key=lambda w: -len(w[1]["text"])); got, left = {}, [takes] * len(jobs); bad = []; done = 0; print(f"อัด {len(jobs)} บรรทัด บรรทัดละ {takes} แบบ", flush=True); A = Actor()
     for j, x in A.say([w for _, w in W]):
         i = W[j][0]; tag, text, v = jobs[i]; r, x = clean(x, text, v); r["seed"] = W[j][1]["seed"]; left[i] -= 1
