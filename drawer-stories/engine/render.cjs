@@ -9,7 +9,7 @@ const E = __dirname, ep = path.resolve(process.argv[2]), out = path.join(ep, 'ou
 const look = opt('look'), tl = path.join(out, 'timeline.json'), T = { fps: 24, width: 1920, height: 1080, lines: [], cues: [], ...(look && !fs.existsSync(tl) ? {} : JSON.parse(fs.readFileSync(tl, 'utf8'))), ...(look ? { scenes: [] } : {}) };
 const FADE = .9;      // วินาทีที่ภาพสองฉากซ้อนกันตอนเปลี่ยนฉาก
 const css = ['Mali', 'Trirong'].flatMap(f => [400, 600].flatMap(w => [['thai', 'U+0E01-0E5B,U+200C-200D,U+25CC'], ['latin', 'U+0000-00FF,U+2000-206F']].map(([s, r]) => `@font-face{font-family:${f};font-weight:${w};unicode-range:${r};src:url(data:font/woff2;base64,${fs.readFileSync(path.join(E, `fonts/${f.toLowerCase()}-${s}-${w}-normal.woff2`)).toString('base64')})}`))).join('');
-const files = [...['paint.js', 'things.js', 'people.js', 'places.js'].map(f => path.join(E, f)), path.join(ep, look ? 'look.js' : 'scenes.js')].filter(f => fs.existsSync(f));
+const files = [...['paint.js', 'film.js', 'things.js', 'people.js', 'places.js'].map(f => path.join(E, f)), path.join(ep, look ? 'look.js' : 'scenes.js')].filter(f => fs.existsSync(f));
 
 if (!look && !fs.existsSync(path.join(ep, 'scenes.js'))) { console.error('ยังไม่มี scenes.js ในตอนนี้ (วาดหลังผู้ใช้อนุมัติบท) ระหว่างนี้ใช้ --look หรือ build.py --audio'); process.exit(1); }
 
