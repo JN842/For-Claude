@@ -1,7 +1,7 @@
 // ภาพจริงของตอนที่ 1 "สมุดที่ไม่เคยทวงใคร" · หนึ่งฟังก์ชันต่อหนึ่งฉาก: (c, t, s, T)
 // เวลาทุกอย่างอ่านจากเสียงพูด: q('คำในบท').t0 · ห้ามใส่วินาทีเป็นตัวเลข จะได้แก้บทแล้วภาพตามเอง
 const Scenes = (() => {
-  const { C, TAU, lerp, clamp, ease, prog, noise, at, glow, dust, finish, shade, wood, shape, pencil, seg, curve, box, oval } = P, { cue, shots, cam, set, to, hump, talk, speaking, wash, past, lamp } = Film;
+  const { C, TAU, lerp, clamp, ease, prog, noise, at, glow, dust, finish, shade, wood, shape, pencil, seg, curve, box, oval } = P, { cue, shots, soft, cam, set, to, hump, talk, speaking, wash, past, lamp } = Film;
   const W = 1920, H = 1080, G = Things, K = People, L = Places, V = K.VIS, end = c => finish(c, W, H);
 
   // ================= เครื่องมือของตอนนี้ =================
@@ -165,7 +165,7 @@ const Scenes = (() => {
       [neat, .5, (c, t, k) => cam(c, k, [960, 540, 1.02], [960, 532, 1.06], c => {      // จัดของเป็นระเบียบ งานถนัด
         desk(c); ledger(c, t, { x: 800, y: 560, z: .84, rows: 0 }); at(c, 1640, 470, G.calculator, 0, 1.45); const h = ease(prog(t, neat + .5, .9)), off = ease(prog(t, neat + 2.0, .9)), x = lerp(1960, 1500, h); at(c, x, 560, c => G.pen(c), Math.PI / 2 + lerp(.5, 0, h), 2.0); if (off < 1) at(c, x + 60 + 460 * off, 690 + 330 * off, c => K.flat(c, 'PRAE', { sleeve: '#f0e6cf' }), -.5, 1.5);
       })],
-    ]); if (t > go) morning(c, t, .2); else { L.slats(c, t, .14, { slope: .24, gap: 380, th: 210 }); glow(c, 400, 0, 1200, '#f4f0d8', .16); } end(c);
+    ], (c, t, a) => { if (a >= go) morning(c, t, .2); else { L.slats(c, t, .14, { slope: .24, gap: 380, th: 210 }); glow(c, 400, 0, 1200, '#f4f0d8', .16); } }); end(c);
   }
 
   // ================= สมุดบัญชีของแพร =================
@@ -199,7 +199,7 @@ const Scenes = (() => {
   }
   const tools = c => { at(c, 1560, 900, c => G.calculator(c), 1.4, 1.1, .42); at(c, 1330, 930, c => G.pen(c), -.10, 1.1, .7); };
   function ledgerScene(c, t, s, T) {
-    const q = cue(s, T), n = i => q.line(i).t0 - .2, page = i => q.line(i).t0 - .25, up = q('พอเปิดเข้าจริง').t0, tv = q('แค่นี้ก่อนนะ').t0, hang = q.line(12).t0 - .25;
+    const q = cue(s, T), n = i => q.line(i).t0 - .2, page = i => q.line(i).t0 - .25, up = q('พอเปิดเข้าจริง').t0, tv = q('แค่นี้ก่อนนะ').t0, who = q('เรื่องของใคร').t0 - .2, hang = q.line(12).t0 - .25;
     const F = [[q.line(2).t0 + .1, 1], [q.line(2).t0 + .8, 1], [q.line(2).t0 + 1.5, 1], [page(4), 1], [page(5), 1], [q('ใต้รูป').t0 - .1, -1], [q('ใต้รูป').t0 + .45, -1], [q('บางหน้าเจ็ด').t0 - .55, 1], [q('แล้วแทบทุกหน้า').t0 - .1, 1]], k = 1 + F.reduce((a, [f, d]) => a + d * ease(prog(t, f, .7)), 0), still = Math.abs(k - Math.round(k)) < 1e-4, K1 = still ? Math.round(k) : k;
     const book = (c, z0, z1, k2, y = 520) => cam(c, k2, [1180, y, z0], [1200, y + 6, z1], c => { desk(c); at(c, 300, 620, G.calculator, -.08, 1.35); at(c, 360, 250, c => G.pen(c), .12, 1.6); notebook(c, t, K1, PAGES, 960, 540, 1.32, still && t > F[2][0] + 1 ? { act: ease(prog(t, q.line(3).t0, .6)) } : undefined); });
     shots(c, t, s, [
@@ -211,11 +211,11 @@ const Scenes = (() => {
       [page(6), 0, (c, t, k) => book(c, 1.30, 1.36, k, 640)],
       [n(7), 0, (c, t, k) => cam(c, k, [960, 540, 1], [960, 528, 1.04], c => { const a = q('เพิ่งเคย').t0; seat(c, t, { pose: { look: [0, to(t, 1, [a + .3, 0, .35])], nod: to(t, .7, [a + .3, -.05, .5]), raise: to(t, 0, [a + .4, .7, .3]), smile: to(t, 0, [a + .6, -.25, .4]), L: [-118, 186], R: [118, 186] }, desk: c => { tools(c); at(c, 960, 916, c => G.lying(c), 0, 1.3); } }); })],
       [n(8) - .1, .5, (c, t, k) => cam(c, k, [960, 540, 1], [960, 528, 1.05], c => { seat(c, t, { pose: talk(T, 'แพร', t, { ...CALL, sit: 170, L: [-100, 186], armL: { dir: 1.0 }, worry: .5, smile: 0, turn: to(t, 0, [q('แล้วไก่นี่').t0 - .2, .12, .4]), look: [0, to(t, .2, [q('แล้วไก่นี่').t0 - .2, 1, .3], [q('แล้วไก่นี่').t1, .1, .4])], nod: to(t, .1, [q('แล้วไก่นี่').t0 - .2, .5, .3], [q('แล้วไก่นี่').t1, .1, .4]) }), desk: c => { tools(c); at(c, 860, 916, c => G.lying(c), 0, 1.3); } }); })],
-      [q('เรื่องของใคร').t0 - .2, 0, (c, t, k) => cam(c, k, [960, 540, 1], [945, 530, 1.03], c => {      // ยายรับสายไป ตาดูละครไป
+      [who, 0, (c, t, k) => cam(c, k, [960, 540, 1], [945, 530, 1.03], c => {      // ยายรับสายไป ตาดูละครไป
         ward(c, 0, 8); pillow(c); const v = to(t, 0, [tv - .1, 1, .35]); near(c, 'IM', 950, 480, 2.1, talk(T, 'ยาย', t, { wear: K.wear.gown, ...CALL, smile: lerp(.6, .3, v), raise: .9 * v, look: [lerp(.2, -1, v), 0], turn: lerp(.1, -.55, v) })); glow(c, 0, 460, 900, '#bcd8ea', .16 + .08 * noise(t * 2.2, 3) * v);
       })],
       [hang, 0, (c, t, k) => cam(c, k, [980, 520, 1.06], [960, 522, 1.09], c => { ward(c); const v = ease(prog(t, hang + .4, 1.4)); bed(c, { t, turn: -.8, look: [-1, 0], smile: .1, raise: .8, lean: lerp(.02, -.13, v), mouth: v > .5 ? [12, 5, 0] : undefined, L: [-96, 158], R: [-30, 170], armR: { dir: 2.6 } }); set(c, 'tv', c => { G.put(c, 150, 300, 250, 330, '#4a4540', 16, { shadow: [12, 18, 24, .4], sun: [1, -1, .3] }); for (let i = 0; i < 9; i++) { c.fillStyle = 'rgba(20,16,14,.5)'; c.fillRect(182, 352 + i * 24, 130, 8); } G.put(c, 176, 628, 200, 20, '#8a7a66', 4); G.put(c, 262, 640, 26, 360, '#8a7a66', 4); }); glow(c, 460, 460, 620, '#c4deee', .24 + .09 * noise(t * 2.2, 3)); })],
-    ]); if (t < n(2) || t > n(7) && t < q('เรื่องของใคร').t0 - .2) morning(c, t, .24); else if (t >= q('เรื่องของใคร').t0 - .2) glow(c, 400, 0, 1200, '#f4f0d8', .14); else { L.slats(c, t, .36, { slope: .22, gap: 330, th: 180 }); } end(c);
+    ], (c, t, a) => { if (a >= who) glow(c, 400, 0, 1200, '#f4f0d8', .14); else if (a < n(2) || a >= n(7)) morning(c, t, .24); else L.slats(c, t, .36, { slope: .22, gap: 330, th: 180 }); }); end(c);
   }
 
   // ================= 8 เดาแบบนักบัญชี =================
@@ -305,8 +305,8 @@ const Scenes = (() => {
     const face = (c, k, f) => cam(c, k, [960, 540, 1], [960, 530, 1.03], c => { alley(c, 7); f(c); }), onFace = (c, k, o) => face(c, k, c => { near(c, 'ON', 960, 470, 1.95, on({ turn: -.2, look: [-.4, 0], ...o })); G.smoke(c, t, 700, 1180, { a: .24, drift: 120, up: 700, r: 60, n: 11 }); });
     /** จากในร้าน มองออกไปเห็นร่มกลางฝน ยายหันหลังให้เรา */
     const rainy = (heavy, o = {}) => (c, t, k) => { cam(c, k, [960, 540, 1], [965, 520, o.z ?? 1.06], c => {
-      const no = q('ไม่เป็นไรค่ะ').t0, u = hump(t, no, .3, 1.3, .6), f = o.day8 ? prog(t, fold, 1.6) : 0, w = o.day8 ? ease(prog(t, come, 3.4)) : 0, sway = .018 * Math.sin(t * 1.3) + .05 * u * Math.sin((t - no) * 6.5) + (heavy > 1.4 ? .022 * noise(t * 2.3, 4) * (1 - f) : 0), fam = c => at(c, lerp(960, 930, w), lerp(806, 1010, w), c => family(c, t, { sway, fold: f, carry: o.day8, step: w * 3.4 * (1 - w), on: { look: [-.3 * w, .1], mouth: undefined } }), 0, lerp(.80, 1.16, w));
-      L.inside(c, t, 'rain', 1, c => { c.save(); c.globalAlpha = .42; c.fillStyle = '#6d7d88'; c.fillRect(440, 150, 1040, 660); c.restore(); L.rain(c, t, 440, 150, 1040, 660, heavy * .7, 3); if (w < .02) fam(c); L.rain(c, t, 440, 150, 1040, 660, heavy, 2); L.ripple(c, t, 560, 700, 800, 106, 30, '#e9f1f2', .55); }); c.fillStyle = 'rgba(26,28,52,.34)'; c.fillRect(-60, -60, W + 120, H + 120); if (w >= .02) fam(c);
+      const no = q('ไม่เป็นไรค่ะ').t0, u = hump(t, no, .3, 1.3, .6), f = o.day8 ? prog(t, fold, 1.6) : 0, w = o.day8 ? ease(prog(t, come, 3.4)) : 0, lit = ease(prog(t, come, 1.4)), sway = .018 * Math.sin(t * 1.3) + .05 * u * Math.sin((t - no) * 6.5) + (heavy > 1.4 ? .022 * noise(t * 2.3, 4) * (1 - f) : 0), fam = c => at(c, lerp(960, 930, w), lerp(806, 1010, w), c => family(c, t, { sway, fold: f, carry: o.day8, step: w * 3.4 * (1 - w), on: { look: [-.3 * w, .1], mouth: undefined } }), 0, lerp(.80, 1.16, w));
+      L.inside(c, t, 'rain', 1, c => { c.save(); c.globalAlpha = .42; c.fillStyle = '#6d7d88'; c.fillRect(440, 150, 1040, 660); c.restore(); L.rain(c, t, 440, 150, 1040, 660, heavy * .7, 3); if (lit < 1) fam(c); L.rain(c, t, 440, 150, 1040, 660, heavy, 2); L.ripple(c, t, 560, 700, 800, 106, 30, '#e9f1f2', .55); }); c.fillStyle = 'rgba(26,28,52,.34)'; c.fillRect(-60, -60, W + 120, H + 120); soft(c, lit, fam);      // เดินพ้นม่านฝนเข้ามา ค่อยๆ สว่าง
       const call = hump(t, q('ยายเรียก').t0, .5, .9, .7) * (o.day8 ? 0 : 1), open = o.day8 ? ease(prog(t, come + .6, 1.2)) : 0, wag = call * 14 * Math.sin(t * 7); at(c, 392, 1420, c => K.back.im(c, { t, ...OLD60, tilt: .04, lean: .02, L: [lerp(-80, -96, open), lerp(186, 120, open)], R: [lerp(80, 150, Math.max(call, open)), lerp(186, 34, call) - 70 * open + wag], armR: { dir: lerp(1.6, -.8, Math.max(call, open)) } }), 0, 1.62);
     }); lamp(c, 520, 330, 1500, '#20264a', .46, '#ffc673', .30); };
     const pair = (c, k, a = {}, b = {}) => cam(c, k, [960, 560, 1.04], [975, 556, 1.09], c => { alley(c); stall(c, t, on({ turn: -.45, look: [-.7, 0], ...b })); at(c, 560, 1010, c => K.prae(c, prae({ turn: .5, look: [.7, 0], noShadow: 0, ...a })), 0, 1.10); });
@@ -327,7 +327,7 @@ const Scenes = (() => {
       [n(10), .3, (c, t, k) => cam(c, k, [900, 400, 1.42], [930, 405, 1.48], c => { desk(c); const a = q('ไม่ทราบจำนวน').t0; ledger(c, t, { x: 880, y: 545, row: i => ({ ok: 1, baht: i === 0 ? 1 : i === 1 ? prog(t, a - .1, 1.2) : 0 }), over: c => { at(c, 230, -398, c => G.draw(c, 'sun', 0, { seed: 4, pen: { color: RED, w: 7, pass: 1 } }), 0, .42); write(c, '= จ่ายแล้ว', 290, -398, 48, 1, { color: RED, align: 'left' }); hand(c, t, [[a - .1, 1.2, tip(c, 'ไม่ทราบจำนวน', 100, -84, 50)]], PEN); } }); })],
       [n(11), 0, (c, t, k) => onFace(c, k, { smile: .6, raise: .3, turn: -.1, look: [-.2, 0] })],
       [n(12), .4, (c, t, k) => cam(c, k, [960, 540, 1], [930, 545, 1.05], c => { alley(c); stroll(c, K.prae, 1420, 1012, 1.18, -116, t - n(12), { nod: .1, look: [-.6, .1], smile: .05, L: [-112, 150], R: [104, 150], armL: { pose: 'hold', dir: 2.0 }, armR: { pose: 'hold', dir: 1.2 }, hold: { l: K.hold.fish, r: c => at(c, 2, 74, c => { for (const a of [-.24, -.08, .08, .24]) at(c, 0, 0, c => G.skewer(c, 3 + a * 10), Math.PI / 2 + a, .62); G.bag(c, 78, 118); }) } }); })],
-    ]); if (t < rain || t >= back) { L.slats(c, t, .24, { slope: .2, gap: 340, th: 200 }); glow(c, 200, 0, 1200, '#ffd58c', .20); } end(c);
+    ], (c, t, a) => { if (![rain - .1, n(3), hard, n(7)].includes(a)) { L.slats(c, t, .24, { slope: .2, gap: 340, th: 200 }); glow(c, 200, 0, 1200, '#ffd58c', .20); } }); end(c);
   }
 
   // ================= 11 ทั่วตลาด =================
@@ -478,7 +478,7 @@ const Scenes = (() => {
         desk(c, '#8f6244', 9); const z = 1.44, p = prog(t, draw + .7, 3.6), x = D[0] - 217 * z, y = D[1] + 92 * z - 40, tipAt = u => { const a = u * 34, legs = ease(clamp((u - .68) / .14)); return [217 + 104 * Math.cos(a * .37) * lerp(1, .5, legs), -92 + lerp(-40, 96, legs) + 74 * Math.sin(a * .53)]; }; notebook(c, t, 1, [{ name: 'suitcase', marks: 0 }], x, y, z, { act: 0, draw: p }, 0); const H = [draw + .7, 3.6, u => { const v = tipAt(u); return [x + z * v[0], y + z * v[1]]; }]; hand(c, t, [H], c => K.writer(c, 'IM', { long: 150 }), 150);
       })],
       [alone, .8, (c, t, k) => cam(c, k, [960, 540, 1.02], [960, 536, 1.05], c => { set(c, 'dawn', c => L.dawn(c), { s: 1.25 }); at(c, 960, 986, c => K.im(c, { t, look: [0, -.1], smile: .28, worry: .5, tear: .25, turn: .05 }), 0, .98); L.mist(c, t, 640, 260, .30); L.mist(c, t, 900, 200, .22, '#f3e6dc', 5); })],
-    ]); if (t < draw + .5 || t > alone) wash(c, '#f3d6c4', .10, 'soft-light'); else L.slats(c, t, .10); past(c, t > draw + .6 && t < alone ? .2 : .42); end(c);
+    ], (c, t, a) => { if (a === draw) L.slats(c, t, .10); else wash(c, '#f3d6c4', .10, 'soft-light'); past(c, a === draw ? .2 : .42); }); end(c);
   }
 
   // ================= 16 หนึ่งขีด =================
@@ -499,14 +499,14 @@ const Scenes = (() => {
       [n(5), .3, (c, t, k) => cam(c, k, [960, 540, 1], [960, 528, 1.05], c => { inside(c, 'evening', 1, 7); near(c, 'IM', 950, 500, 2.2, { t, turn: .1, look: [to(t, .3, [n(5) + .6, 0, .7]), to(t, 0, [n(5) + .6, .7, .8])], worry: .8, smile: to(t, -.05, [q.line(5).t1 - .2, .22, .8]), nod: .12, R: [62, -52], front: 'r', armR: { pose: 'hold', dir: -1.9 }, hold: { r: c => at(c, -4, -30, c => G.handset(c), 1.42, .56) } }); })],
       [n(6), .6, (c, t, k) => { cam(c, k, [960, 540, 1.0], [960, 530, 1.06], c => { front(c, t, { im: { smile: .4, look: [0, 0] } }); }); wash(c, '#7a6ea0', .30); glow(c, 960, 520, 760, '#ffc572', .34); }],
       [n(7), .6, (c, t, k) => cam(c, ease(k), [980, 470, 1.18], [to(t, 1000, [sun - .3, 1080, 1.8]), to(t, 600, [sun - .3, 440, 1.8]), 1.62], c => { desk(c, '#8f6244', 9); page(c, 660, 540, 1.44, 52, 1); })],
-    ]); if (t > n(3) && t < n(6)) { L.slats(c, t, .40, { slope: .24, gap: 260, th: 140 }); glow(c, 1600, 60, 1300, '#ff9e4f', .20); } end(c);
+    ], (c, t, a) => { if (a >= n(3) && a < n(6)) { L.slats(c, t, .40, { slope: .24, gap: 260, th: 140 }); glow(c, 1600, 60, 1300, '#ff9e4f', .20); } }); end(c);
   }
 
   // ================= 17 หอผู้ป่วยตอนกลางคืน =================
   const GOWN = { wear: K.wear.gown };
   /** หอผู้ป่วยกลางคืน · sun 0-1 หน้าต่างค่อยๆ สว่าง */
   const nightWard = (c, blur = 0, sun = 0) => { ward(c, 1, blur); if (sun > 0) { c.save(); c.beginPath(); for (const x of [130, 760, 1390]) c.rect(x, 90, 380, 268); c.clip(); c.globalAlpha *= .60 * sun; ward(c, 0, blur); c.globalAlpha = .42 * sun; const g = c.createLinearGradient(0, 90, 0, 358); g.addColorStop(0, '#e9b9a4'); g.addColorStop(1, '#ffd9a0'); c.fillStyle = g; c.fillRect(0, 60, W, 320); c.restore(); } };
-  const nightLamp = (c, x, y, r, sun = 0) => { lamp(c, x, y, r, '#1c2344', .78 - .02 * Math.round(20 * sun)); };
+  const nightLamp = (c, x, y, r, sun = 0) => { lamp(c, x, y, r, '#1c2344', .78 - .40 * sun); };
   /** โต๊ะข้างเตียง ชามข้าวต้ม แก้วน้ำ ใบยา */
   const bedTable = (c, x = 1770, y = 800, bowl = 1) => { set(c, `bedtable${x}`, c => { G.put(c, x - 100, y, 200, 226, '#c3a884', 6, { shadow: [8, 6, 12, .34] }); G.put(c, x - 112, y - 12, 224, 22, '#d8c19b', 5, { dir: 0 }); G.put(c, x - 82, y + 30, 164, 76, '#b3966f', 4); shape(c, oval(x, y + 68, 7), '#7a6248', { tex: 0, edge: .3 }); at(c, x + 62, y - 12, c => G.glass(c, 70)); }, { s: 1.25 }); if (bowl) at(c, x - 26, y - 34, c => G.bowl(c, 1), 0, .8); };
   /** ยายกับแพรนั่งบนเตียงข้างกัน ผ้าห่มผืนเดียวกัน · dx ยายขยับไปทางขวา · pr: ท่าแพร (null = ไม่มี) */
@@ -621,7 +621,7 @@ const Scenes = (() => {
         sit({ noArms: 1 }); at(c, 960, 372 + 600 * 1.22, c => K.folk(c, 7, { ...man, noArms: 1 }), 0, 1.22); set(c, 'feast', c => { shade(c, [[-60, 640], [W + 60, 640], [W + 60, 664], [-60, 664]], .4, 14); wood(c, -80, 656, W + 160, 300, '#b98a5c', { seed: 33 }); L.fill(c, -80, 656, W + 160, 300, [[0, 'rgba(60,28,18,.24)'], [1, 'rgba(255,232,190,.14)']]); c.fillStyle = 'rgba(255,232,190,.5)'; c.fillRect(-80, 954, W + 160, 6); wood(c, -80, 958, W + 160, 60, '#946a45', { seed: 34 }); L.planks(c, -80, 1018, W + 160, 120, '#6d4a32', 8, 33); shade(c, [[-80, 1016], [W + 80, 1016], [W + 80, 1050], [-80, 1050]], .6, 12); }, { s: 1.25 });
         const D = [['rice', 170, 730, .92], ['skewers', 420, 726, .96], ['soup', 640, 740, .9], ['veg', 1280, 736, .92], ['mango', 1500, 730, .92], ['papaya', 1748, 736, .94], ['fishcurry', 250, 868, 1.28], ['omelette', 560, 878, 1.28], ['papaya', 1370, 880, 1.26], ['fishcurry', 1690, 868, 1.28]]; D.forEach(([m, x, y, z], i) => at(c, x, y + hop * (1 - Math.abs(x - 960) / 1400) * (.7 + .3 * (i % 2)), c => G.dish(c, m), 0, z)); at(c, 960, lerp(668, 826, dn) + hop * .4, c => G.jackfruit(c), lerp(1.12, 1.42, dn), 1.34); sit({ only: 'arms' }); at(c, 960, 372 + 600 * 1.22, c => K.folk(c, 7, { ...man, only: 'arms' }), 0, 1.22);
       })],
-    ]); if (t < n(6) || t > n(7)) { if (t < n(5) || t > n(7)) L.slats(c, t, .24, { slope: .2, gap: 330, th: 190 }); glow(c, 200, 0, 1250, '#ffd58c', .20); } end(c);
+    ], (c, t, a) => { if (a === n(6)) return; if (a < n(5) || a > n(6)) L.slats(c, t, .24, { slope: .2, gap: 330, th: 190 }); glow(c, 200, 0, 1250, '#ffd58c', .20); }); end(c);
   }
 
   // ================= 20 ป้ายแรกในรอบสี่สิบเอ็ดปี =================
@@ -668,7 +668,7 @@ const Scenes = (() => {
         const g = ease(prog(t, song - .05, .7)), h = ease(prog(t, song + .75, .6)), e = h * (.5 + .5 * Math.sin((t - song - 1.1) * 3)); supper(c, t, { smile: .7, turn: .4, look: [.8, .3], R: [lerp(70, 210, hump(t, song - .3, .45, .4, .6)), 188], armR: { dir: lerp(2.1, .2, hump(t, song - .3, .45, .4, .6)) } }, { turn: to(t, .42, [song + .5, -.05, .6]), look: [to(t, .9, [song + .2, -.2, .5]), to(t, -.5, [song + .3, .8, .5])], smile: to(t, .3, [song + .6, .75, .6]), R: [lerp(66, 40, h), lerp(184, lerp(150, 60, e), h)], armR: { pose: h > .1 ? 'hold' : 'rest', dir: lerp(2.2, 3.3, h) }, hold: h > .1 ? { r: c => at(c, -44, 0, c => G.spoon(c), .06, .62) } : undefined }, { px: lerp(1130, 1270, g), spoon: h > .1 });
       })],
       [last, .9, (c, t, k) => cam(c, k, [960, 492, 1.10], [960, 540, 1], c => { front(c, t, { im: { smile: .6, turn: .2, look: [.5, 0] }, sign: c => at(c, 0, 16, SIGN) }); at(c, 1090, 862, c => K.prae(c, { t, bust: 1, ...SHORT, smile: .6, turn: -.25, look: [-.6, 0], ...ARMS.lap }), 0, .60); at(c, 425, 310, c => cabinetSmall(c), 0, .5); wash(c, '#7d6f96', .38); glow(c, 960, 520, 860, '#ffb95e', .62); glow(c, 960, 130, 560, '#ffd9a0', .34); })],
-    ]); if (t > n(2) && t < last) L.slats(c, t, .42, { slope: .24, gap: 260, th: 140 }); if (t > n(2) && t < last + .5) glow(c, 1600, 60, 1300, '#ff9e4f', .20); end(c); const f = ease(prog(t, s.t1 - 1.75, 1.6)); if (f > 0) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = `rgba(22,12,14,${f})`; c.fillRect(0, 0, W, H); c.restore(); }
+    ], (c, t, a) => { if (a >= n(2) && a < last) { L.slats(c, t, .42, { slope: .24, gap: 260, th: 140 }); glow(c, 1600, 60, 1300, '#ff9e4f', .20); } }); end(c); const f = ease(prog(t, s.t1 - 1.75, 1.6)); if (f > 0) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = `rgba(22,12,14,${f})`; c.fillRect(0, 0, W, H); c.restore(); }
   }
 
   return { drawer, market, im, duck, office, fall, ledger: ledgerScene, rule, pier: pierScene, umbrella, round, barber, glasses, six, suitcase, marks, ward: wardScene, read, roster, sign, newbook };

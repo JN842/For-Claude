@@ -85,8 +85,9 @@ const Things = (() => {
   }
   /** แผ่นที่กำลังพลิก: a 0 = นอนอยู่ขวา, 1 = พลิกไปซ้ายแล้ว ปลายกระดาษยกขึ้นหาคนดู */
   function turning(c, front, back, a, stiff) {
-    const th = a * Math.PI, n = 72, img = th < Math.PI / 2 ? front : back, mir = th >= Math.PI / 2, W = img.width; let x = 0; const curl = stiff ? 0 : .55 * Math.sin(th);
-    for (let i = 0; i < n; i++) { const u0 = i / n, u1 = (i + 1) / n, ang = th - curl * (1 - (u0 + u1)), dx = Math.cos(ang) * W / n, lift = Math.sin(th) * (u0 + u1) / 2, sc = 1 + .13 * lift, h = img.height * sc; if (Math.abs(dx) > .05) { const sx = mir ? W - (u1 * W) : u0 * W, X = Math.min(x, x + dx); c.drawImage(img, mir ? W * (1 - u1) : sx, 0, W / n, img.height, X - .4, -h / 2 - 22 * lift, Math.abs(dx) + .8, h); const sh = (mir ? .34 : .20) * Math.sin(th) * (.4 + .6 * (1 - Math.abs(Math.cos(ang)))); c.fillStyle = `rgba(52,24,16,${sh})`; const e = 41 * sc; c.fillRect(X - .4, -h / 2 - 22 * lift + e, Math.abs(dx) + .8, h - 2 * e); } x += dx; }
+    const th = a * Math.PI, n = 72, img = th < Math.PI / 2 ? front : back, mir = th >= Math.PI / 2, W = stiff ? PW : PW - 12, m = stiff ? 30 : 41; let x = 0;      // W ความกว้างจริงของแผ่น (ภาพมีขอบว่างเหลือไว้ให้เงา)
+    const curl = stiff ? 0 : .55 * Math.sin(th);
+    for (let i = 0; i < n; i++) { const u0 = i / n, u1 = (i + 1) / n, ang = th - curl * (1 - (u0 + u1)), dx = Math.cos(ang) * W / n, lift = Math.sin(th) * (u0 + u1) / 2, sc = 1 + .13 * lift, h = img.height * sc; if (Math.abs(dx) > .05) { const X = Math.min(x, x + dx); if (mir) { c.save(); c.scale(-1, 1); } c.drawImage(img, u0 * W, 0, W / n, img.height, (mir ? -X - Math.abs(dx) : X) - .4, -h / 2 - 22 * lift, Math.abs(dx) + .8, h); if (mir) c.restore(); const sh = (mir ? .34 : .20) * Math.sin(th) * (.4 + .6 * (1 - Math.abs(Math.cos(ang)))); c.fillStyle = `rgba(52,24,16,${sh})`; const e = m * sc; c.fillRect(X - .4, -h / 2 - 22 * lift + e, Math.abs(dx) + .8, h - 2 * e); } x += dx; }
   }
   /** สมุดทั้งเล่ม · k = พลิกไปแล้วกี่แผ่น (0 ปิด, 1 เปิดปก เห็น arts[0], 2 เห็น arts[1], ...) */
   function openbook(c, t, k, arts, live) {      // live = { act, draw, marks, sun } วาดหน้าที่เปิดค้างอยู่แบบสดๆ
