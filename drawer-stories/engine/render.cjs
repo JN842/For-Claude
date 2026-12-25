@@ -38,9 +38,9 @@ async function open(browser) {
 }
 const grab = (page, call, arg, type, q) => page.evaluate(([call, arg, type, q]) => { window[call](...arg); return document.getElementById('c').toDataURL(type, q).split(',')[1]; }, [call, arg, type, q]).then(s => Buffer.from(s, 'base64'));
 
-/** วาดเฟรม [a, b) แล้วบีบเป็นไฟล์เดียว  (crf 20: ลายกระดาษยังครบ ทั้งตอนไม่เกิน 500 MB ส่งในแชตได้ ถ้าเปลี่ยนค่านี้ต้องวาดใหม่ทุกฉาก) */
+/** วาดเฟรม [a, b) แล้วบีบเป็นไฟล์เดียว  (crf 22: ลายกระดาษยังครบ ตอนยาว 12 นาทีไม่เกิน 400 MiB ส่งในแชตได้ ถ้าเปลี่ยนค่านี้ต้องวาดใหม่ทุกฉาก) */
 async function film(page, file, a, b, call, args) {
-  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', T.fps, '-i', '-', '-vf', 'scale=in_color_matrix=bt601:in_range=full:out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-threads', '1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', '24000', file], { stdio: ['pipe', 'inherit', 'inherit'] }), end = once(ff, 'close');
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', T.fps, '-i', '-', '-vf', 'scale=in_color_matrix=bt601:in_range=full:out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-threads', '1', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-video_track_timescale', '24000', file], { stdio: ['pipe', 'inherit', 'inherit'] }), end = once(ff, 'close');
   for (let i = a; i < b; i++) if (!ff.stdin.write(await grab(page, call, args(i / T.fps), 'image/jpeg', .96))) await once(ff.stdin, 'drain');
   ff.stdin.end(); if ((await end)[0]) throw Error('ffmpeg ทำ ' + file + ' ไม่สำเร็จ');
 }
