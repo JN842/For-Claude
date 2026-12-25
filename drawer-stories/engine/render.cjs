@@ -2,6 +2,7 @@
 //   node engine/render.cjs <ตอน>                       ทั้งตอน (ไม่มีเสียง) -> out/video.mp4
 //   node engine/render.cjs <ตอน> --only pier,ward      วาดใหม่เฉพาะฉากที่แก้ แล้วต่อทั้งตอน
 //   node engine/render.cjs <ตอน> --still 0.5,63        ภาพนิ่งตามวินาที
+//   node engine/render.cjs <ตอน> --sheet 0.5,8,16      หลายเฟรมรวมในภาพเดียว (--cols 3) -> out/sheet.jpg
 //   node engine/render.cjs <ตอน> --look drawer,cast    ภาพทดลองใน look.js (ถ้าทำเสียงร่างแล้ว ใช้เวลาจาก window.T ได้)   --look drawer --clip 12 = ทำเป็นคลิปยาว 12 วินาที
 const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process'), { once } = require('events');
 const { chromium } = require('playwright');
@@ -22,6 +23,7 @@ async function open(browser) {
     const paint = (x, f) => { x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.filter = 'none'; x.clearRect(0, 0, W, H); f(x); };
     for (const s of T.scenes) if (!Scenes[s.id]) throw Error('ไม่มีฉากชื่อ ' + s.id + ' ใน scenes.js');
     window.frame = t => { const i = Math.max(0, T.scenes.findLastIndex(s => t >= s.t0 - 1e-6)), s = T.scenes[i], k = i ? P.prog(t, s.t0, FADE) : 1; paint(c, x => Scenes[s.id](x, t, s, T)); if (k < 1) { B ??= P.canvas(W, H); const p = T.scenes[i - 1]; paint(B.getContext('2d'), x => Scenes[p.id](x, t, p, T)); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1 - P.ease(k); c.drawImage(B, 0, 0); c.globalAlpha = 1; } };
+    window.sheet = (ts, cols, w = Math.round(1920 / cols)) => { const h = Math.round(w * H / W), S = document.createElement('canvas'), x = S.getContext('2d'); S.width = cols * w; S.height = Math.ceil(ts.length / cols) * h; ts.forEach((t, i) => { frame(t); const X = i % cols * w, Y = Math.floor(i / cols) * h; x.drawImage(c.canvas, X, Y, w, h); x.fillStyle = 'rgba(20,14,14,.7)'; x.fillRect(X, Y, 78, 24); x.fillStyle = '#fff'; x.font = '17px sans-serif'; x.fillText(t, X + 7, Y + 18); }); return S.toDataURL('image/jpeg', .9).split(',')[1]; };
     window.lookAt = (n, t) => { if (!Look[n]) throw Error('ไม่มีภาพทดลองชื่อ ' + n + ' มี: ' + Object.keys(Look)); paint(c, x => Look[n](x, t, W, H)); };
   }, [T, FADE]); return page;
 }
@@ -41,6 +43,7 @@ const join = (list, file) => { const l = path.join(out, '_list.txt'); fs.writeFi
   if (look && opt('clip')) { const n = Math.round(opt('clip') * T.fps), k = Math.ceil(n / W), name = look.split(',')[0], part = i => path.join(out, `_${name}${i}.mp4`), jobs = [...Array(W).keys()].filter(i => i * k < n); await crew(jobs, (p, i) => film(p, part(i), i * k, Math.min(n, (i + 1) * k), 'lookAt', t => [name, t])); join(jobs.map(part), path.join(out, `look_${name}.mp4`)); jobs.forEach(i => fs.rmSync(part(i))); console.log(path.join(out, `look_${name}.mp4`)); }
   else if (look) await crew(look.split(','), async (p, q) => { const [n, t = 0] = q.split('@'), f = path.join(out, `look_${q.replace('@', '_')}.png`); fs.writeFileSync(f, await grab(p, 'lookAt', [n, +t], 'image/png')); console.log(f); });
   else if (still) await crew(still.split(',').map(Number), async (p, t) => { const f = path.join(out, `still_${t.toFixed(2)}.png`); fs.writeFileSync(f, await grab(p, 'frame', [t], 'image/png')); console.log(f); });
+  else if (opt('sheet')) { const f = path.join(out, 'sheet.jpg'), p = await open(browser); fs.writeFileSync(f, Buffer.from(await p.evaluate(([ts, cols]) => sheet(ts, cols), [opt('sheet').split(',').map(Number), +(opt('cols') ?? 3)]), 'base64')); console.log(f); }
   else {
     const dir = path.join(out, 'scenes'), only = opt('only')?.split(','), F = t => Math.round(t * T.fps), file = s => path.join(dir, `${T.scenes.indexOf(s)}-${s.id}.mp4`); fs.mkdirSync(dir, { recursive: true });
     const miss = only?.filter(n => !T.scenes.some(s => s.id === n)); if (miss?.length) throw Error('ไม่มีฉาก ' + miss);

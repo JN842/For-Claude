@@ -22,6 +22,7 @@ python engine/review.py episodes/<ตอน>                    # หน้า�
 python engine/build.py episodes/<ตอน>                     # ทำครบ ได้ out/<ตอน>.mp4
 python engine/build.py episodes/<ตอน> --only pier,ward    # วาดใหม่เฉพาะฉากที่แก้
 node engine/render.cjs episodes/<ตอน> --still 0.5,63      # ภาพนิ่งตามวินาที (ต้องรัน --audio ก่อน)
+node engine/render.cjs episodes/<ตอน> --sheet 0.5,8,16    # หลายเฟรมรวมในภาพเดียว ใช้ไล่ตรวจทั้งฉาก (--cols 3)
 node engine/render.cjs episodes/<ตอน> --look drawer@20,cast   # ภาพทดลองใน look.js  (--clip 22 = ทำเป็นคลิป)
 python engine/sound.py พระอาทิตย์ 30 out.wav               # ลองฟังเพลง บรรยากาศ หรือเสียงประกอบทีละชื่อ
 ```
@@ -38,7 +39,7 @@ python engine/sound.py พระอาทิตย์ 30 out.wav               #
 ## โครงสร้าง
 - `engine/actor.py` นักพากย์ (โมเดล VoxCPM2) · `voices.json` กับ `cast/` เสียงของแต่ละตัว · `moods.json` คำกำกับการแสดง · `listen.py` ห้องอัด: อัดหลายแบบ ตรวจ แล้วเลือก · `reading.py` คำอ่านไทย (`readings.json` คำที่กำหนดเอง)
 - `engine/sound.py` เพลง บรรยากาศ เสียงประกอบ มิกซ์ · `build.py` รวมทุกขั้น · `review.py` กับ `review.html` หน้าอ่านบท
-- `engine/paint.js` เครื่องมือระบายสี · `things.js` ของ · `people.js` คน · `places.js` สถานที่ + ลิ้นชักเปิดเรื่อง · `render.cjs` วาดทุกเฟรม
+- `engine/paint.js` เครื่องมือระบายสี · `film.js` กล้อง ช็อต และเวลาตามเสียงพูด · `things.js` ของ · `people.js` คน · `places.js` สถานที่ + ลิ้นชักเปิดเรื่อง · `render.cjs` วาดทุกเฟรม
 - `episodes/<ตอน>/script.md` บท · `look.js` ภาพทดลอง · `scenes.js` ภาพจริง (หลังบทผ่าน) · `voice/` เสียงพูดที่เลือกแล้ว (เก็บไว้ในโปรเจกต์ จะได้เสียงเดิมทุกครั้ง) · `out/` ไฟล์ที่สร้าง ลบทิ้งได้
 
 ## ติดตั้งครั้งแรก
