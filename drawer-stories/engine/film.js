@@ -17,7 +17,7 @@ const Film = (() => {
   /** กล้อง: มองที่ (x, y) ขยาย z · เลื่อนจาก a ไป b ตาม k · depth น้อยกว่า 1 = ฉากหลังขยับช้ากว่า */
   function cam(c, k, a, b, draw, depth = 1) { b ??= a; const x = lerp(a[0], b[0], k), y = lerp(a[1], b[1], k), z = lerp(a[2], b[2], k), z0 = a[2], q = z0 * (1 + (z / z0 - 1) * depth), X = a[0] + (x - a[0]) * depth, Y = a[1] + (y - a[1]) * depth; c.save(); c.translate(W / 2, H / 2); c.scale(q, q); c.translate(-X, -Y); draw(c); c.restore(); }
   /** ฉากหลังที่วาดครั้งเดียวแล้วเก็บไว้ · s ความละเอียด · blur ให้ดูอยู่ไกลจากคน */
-  const set = (c, key, draw, { s = 1, blur = 0, w = W, h = H } = {}) => { const base = P.layer(`${key}@${s}`, w * s, h * s, c => { c.scale(s, s); draw(c, w, h); }); c.drawImage(blur ? P.layer(`${key}@${s}~${blur}`, w * s, h * s, c => { c.filter = `blur(${blur * s}px)`; c.drawImage(base, 0, 0); c.filter = 'none'; c.globalCompositeOperation = 'destination-over'; c.drawImage(base, 0, 0); }) : base, 0, 0, w, h); };
+  const set = (c, key, draw, { s = 1, blur = 0, w = W, h = H } = {}) => { globalThis.onSet?.(c, w, h); const base = P.layer(`${key}@${s}`, w * s, h * s, c => { c.scale(s, s); draw(c, w, h); }); c.drawImage(blur ? P.layer(`${key}@${s}~${blur}`, w * s, h * s, c => { c.filter = `blur(${blur * s}px)`; c.drawImage(base, 0, 0); c.filter = 'none'; c.globalCompositeOperation = 'destination-over'; c.drawImage(base, 0, 0); }) : base, 0, 0, w, h); };
 
   /** ค่าที่เปลี่ยนตามเวลา: to(t, เริ่มต้น, [เวลา, ค่าใหม่, ใช้กี่วินาที], ...) ค่าเป็นเลขหรือ [x, y] ก็ได้ */
   function to(t, v, ...steps) { for (const [a, w, d = .7] of steps) { const k = ease(prog(t, a, d)); if (k <= 0) continue; v = Array.isArray(v) ? v.map((x, i) => lerp(x, w[i], k)) : lerp(v, w, k); } return v; }

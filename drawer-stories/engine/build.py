@@ -144,11 +144,15 @@ def timeline(ep, S, say=say):
 def subtitles(tl):
     """ซับไตเติล .srt อัปขึ้น YouTube ได้เลย บรรทัดยาวแบ่งตรงเว้นวรรค ขึ้นพร้อมคำที่พูด"""
     ts = lambda t: "{:02d}:{:02d}:{:02d},{:03d}".format(*(lambda m: (m // 3600000, m // 60000 % 60, m // 1000 % 60, m % 1000))(int(round(t * 1000)))); L = []
-    for l in tl["lines"]:
-        S = [[]]
-        for p in l["phrases"]: S = S + [[p]] if S[-1] and sum(len(q[2]) + 1 for q in S[-1]) + len(p[2]) > 42 else S[:-1] + [S[-1] + [p]]
-        if len(S) > 1 and sum(len(q[2]) for q in S[-1]) < 12 and len(S[-2]) > 1: S[-1].insert(0, S[-2].pop())      # ไม่ให้คำสุดท้ายค้างอยู่คำเดียว
-        L += [(q[0][0], q[-1][1], " ".join(p[2] for p in q)) for q in S]
+    for l in tl["lines"]:      # เลือกจุดตัดที่ดีที่สุดทั้งประโยค: ตัดตรงที่คนพูดเว้นนาน ไม่ตัดหน้าคำที่ต้องต่อกับคำก่อน ไม่เกิน 42 ตัวอักษร ไม่มีช่องที่สั้นหรือแวบหายเร็ว
+        p = l["phrases"]; best = [(0, [])]
+        for j in range(1, len(p) + 1):
+            can = []
+            for i in range(j):
+                x = " ".join(q[2] for q in p[i:j]); nxt = p[j][2] if j < len(p) else ""; bad = max(0, .5 - p[j][0] + p[j - 1][1]) * 5 + (3.5 if p[j - 1][2].endswith(nxt) or nxt.startswith(("คือ", "อยู่บน", "อยู่ใน")) else .8 * nxt.startswith(("ว่า", "ที่", "กับ"))) if nxt else 0
+                if len(x) <= 42 or i == j - 1: can.append((best[i][0] + 1 + max(0, 16 - len(x)) / 6 + max(0, 1.2 - p[j - 1][1] + p[i][0]) * 2 + bad, best[i][1] + [(p[i][0], p[j - 1][1], x)]))
+            best.append(min(can, key=lambda c: c[0]))
+        L += best[-1][1]
     return "\n".join(f"{i + 1}\n{ts(max(0, a - .05))} --> {ts(max(min(b + .7, L[i + 1][0] - .08 if i + 1 < len(L) else 9e9), a + .4))}\n{x}\n" for i, (a, b, x) in enumerate(L))
 
 
