@@ -22,6 +22,7 @@ python engine/review.py episodes/<ตอน>                    # หน้า�
 python engine/build.py episodes/<ตอน>                     # ทำครบ ได้ out/<ตอน>.mp4
 python engine/build.py episodes/<ตอน> --only pier,ward    # วาดใหม่เฉพาะฉากที่แก้
 node engine/render.cjs episodes/<ตอน> --still 0.5,63      # ภาพนิ่งตามวินาที (ต้องรัน --audio ก่อน)
+node engine/render.cjs episodes/<ตอน> --arms               # หาศอกหรือมือที่กระโดดในเฟรมเดียว ทั้งตอนใช้ครึ่งนาที
 node engine/render.cjs episodes/<ตอน> --sheet 0.5,8,16    # หลายเฟรมรวมในภาพเดียว ใช้ไล่ตรวจทั้งฉาก (--cols 3)
 node engine/render.cjs episodes/<ตอน> --look drawer@20,cast   # ภาพทดลองใน look.js  (--clip 22 = ทำเป็นคลิป)
 python engine/sound.py พระอาทิตย์ 30 out.wav               # ลองฟังเพลง บรรยากาศ หรือเสียงประกอบทีละชื่อ

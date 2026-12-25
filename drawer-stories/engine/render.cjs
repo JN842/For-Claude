@@ -3,6 +3,7 @@
 //   node engine/render.cjs <ตอน> --only pier,ward      วาดใหม่เฉพาะฉากที่แก้ แล้วต่อทั้งตอน
 //   node engine/render.cjs <ตอน> --still 0.5,63        ภาพนิ่งตามวินาที
 //   node engine/render.cjs <ตอน> --sheet 0.5,8,16      หลายเฟรมรวมในภาพเดียว (--cols 3) -> out/sheet.jpg
+//   node engine/render.cjs <ตอน> --arms                หาศอกหรือมือที่กระโดดในเฟรมเดียว ทั้งตอน (ครึ่งนาที ภาพนิ่งมองไม่เห็น)
 //   node engine/render.cjs <ตอน> --look drawer,cast    ภาพทดลองใน look.js (ถ้าทำเสียงร่างแล้ว ใช้เวลาจาก window.T ได้)   --look drawer --clip 12 = ทำเป็นคลิปยาว 12 วินาที
 const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process'), { once } = require('events');
 const { chromium } = require('playwright');
@@ -24,6 +25,13 @@ async function open(browser) {
     for (const s of T.scenes) if (!Scenes[s.id]) throw Error('ไม่มีฉากชื่อ ' + s.id + ' ใน scenes.js');
     window.frame = t => { const i = Math.max(0, T.scenes.findLastIndex(s => t >= s.t0 - 1e-6)), s = T.scenes[i], k = i ? P.prog(t, s.t0, FADE) : 1; paint(c, x => Scenes[s.id](x, t, s, T)); if (k < 1) { B ??= P.canvas(W, H); const p = T.scenes[i - 1]; paint(B.getContext('2d'), x => Scenes[p.id](x, t, p, T)); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1 - P.ease(k); c.drawImage(B, 0, 0); c.globalAlpha = 1; } };
     window.sheet = (ts, cols, w = Math.round(1920 / cols)) => { const h = Math.round(w * H / W), S = document.createElement('canvas'), x = S.getContext('2d'); S.width = cols * w; S.height = Math.ceil(ts.length / cols) * h; ts.forEach((t, i) => { frame(t); const X = i % cols * w, Y = Math.floor(i / cols) * h; x.drawImage(c.canvas, X, Y, w, h); x.fillStyle = 'rgba(20,14,14,.7)'; x.fillRect(X, Y, 78, 24); x.fillStyle = '#fff'; x.font = '17px sans-serif'; x.fillText(t, X + 7, Y + 18); }); return S.toDataURL('image/jpeg', .9).split(',')[1]; };
+    window.arms = id => {      // เดินทุกเฟรมโดยไม่ระบายสี แล้วจดเวลาที่แขนกระโดด
+      for (const k of ['fill', 'stroke', 'clip', 'drawImage', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'putImageData']) CanvasRenderingContext2D.prototype[k] = () => {};
+      const s = T.scenes.find(s => s.id === id), bad = [], rel = (p, i, o) => o ? [p[i][0] - p[o][0], p[i][1] - p[o][1]] : p[i], far = (a, b, i, o) => { const p = rel(a, i, o), q = rel(b, i, o); return Math.hypot(p[0] - q[0], p[1] - q[1]); }; let now, was = [];
+      window.onArm = (c, who, ...p) => { const m = c.getTransform(); now.push([who, ...p.map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f])]); };
+      for (let i = Math.round(s.t0 * T.fps); i < s.t1 * T.fps; i++) { now = []; paint(c, x => Scenes[id](x, i / T.fps, s, T)); if (now.some(a => { const b = was.find(b => a[0] === b[0] && far(a, b, 1) < 46); return b && (far(a, b, 2, 1) > 100 || far(a, b, 3, 1) > 130); })) bad.push(+(i / T.fps).toFixed(2)); was = now; }
+      return bad;
+    };
     window.lookAt = (n, t) => { if (!Look[n]) throw Error('ไม่มีภาพทดลองชื่อ ' + n + ' มี: ' + Object.keys(Look)); paint(c, x => Look[n](x, t, W, H)); };
   }, [T, FADE]); return page;
 }
@@ -43,12 +51,14 @@ const join = (list, file) => { const l = path.join(out, '_list.txt'); fs.writeFi
   if (look && opt('clip')) { const n = Math.round(opt('clip') * T.fps), k = Math.ceil(n / W), name = look.split(',')[0], part = i => path.join(out, `_${name}${i}.mp4`), jobs = [...Array(W).keys()].filter(i => i * k < n); await crew(jobs, (p, i) => film(p, part(i), i * k, Math.min(n, (i + 1) * k), 'lookAt', t => [name, t])); join(jobs.map(part), path.join(out, `look_${name}.mp4`)); jobs.forEach(i => fs.rmSync(part(i))); console.log(path.join(out, `look_${name}.mp4`)); }
   else if (look) await crew(look.split(','), async (p, q) => { const [n, t = 0] = q.split('@'), f = path.join(out, `look_${q.replace('@', '_')}.png`); fs.writeFileSync(f, await grab(p, 'lookAt', [n, +t], 'image/png')); console.log(f); });
   else if (still) await crew(still.split(',').map(Number), async (p, t) => { const f = path.join(out, `still_${t.toFixed(2)}.png`); fs.writeFileSync(f, await grab(p, 'frame', [t], 'image/png')); console.log(f); });
+  else if (process.argv.includes('--arms')) { const bad = []; await crew(T.scenes, async (p, s) => bad.push(...await p.evaluate(id => arms(id), s.id))); console.log(bad.length ? 'แขนกระโดดที่วินาที ' + bad.sort((a, b) => a - b).join(' ') + '  (ถ้าตรงกับจังหวะเปลี่ยนช็อตถือว่าปกติ)' : 'แขนลื่นทุกเฟรม'); }
   else if (opt('sheet')) { const f = path.join(out, 'sheet.jpg'), p = await open(browser); fs.writeFileSync(f, Buffer.from(await p.evaluate(([ts, cols]) => sheet(ts, cols), [opt('sheet').split(',').map(Number), +(opt('cols') ?? 3)]), 'base64')); console.log(f); }
   else {
     const dir = path.join(out, 'scenes'), only = opt('only')?.split(','), F = t => Math.round(t * T.fps), file = s => path.join(dir, `${T.scenes.indexOf(s)}-${s.id}.mp4`); fs.mkdirSync(dir, { recursive: true });
     const miss = only?.filter(n => !T.scenes.some(s => s.id === n)); if (miss?.length) throw Error('ไม่มีฉาก ' + miss);
-    const jobs = T.scenes.filter(s => !only || only.includes(s.id) || !fs.existsSync(file(s))).sort((a, b) => b.t1 - b.t0 - a.t1 + a.t0);
-    await crew(jobs, async (p, s) => { const t0 = Date.now(); await film(p, file(s), F(s.t0), F(s.t1), 'frame', t => [t]); console.log(`${s.id} ${F(s.t1) - F(s.t0)} เฟรม ${((Date.now() - t0) / 1000).toFixed(0)} วินาที`); }); join(T.scenes.map(file), path.join(out, 'video.mp4'));
+    const todo = T.scenes.filter(s => !only || only.includes(s.id) || !fs.existsSync(file(s))).sort((a, b) => b.t1 - b.t0 - a.t1 + a.t0), n = Math.ceil(W / Math.max(1, todo.length));      // แก้ไม่กี่ฉาก: แบ่งฉากละ n ท่อน จะได้ใช้ครบทุกหน้าต่าง
+    const jobs = todo.flatMap(s => { const a = F(s.t0), b = F(s.t1), at = i => a + Math.round((b - a) * i / n), parts = [...Array(n).keys()].map(i => n > 1 ? file(s).replace('.mp4', `.part${i}.mp4`) : file(s)), t0 = Date.now(); let left = n; return parts.map((f, i) => async p => { await film(p, f, at(i), at(i + 1), 'frame', t => [t]); if (--left) return; if (n > 1) { join(parts, file(s)); parts.forEach(f => fs.rmSync(f)); } console.log(`${s.id} ${b - a} เฟรม ${((Date.now() - t0) / 1000).toFixed(0)} วินาที`); }); });
+    await crew(jobs, (p, job) => job(p)); join(T.scenes.map(file), path.join(out, 'video.mp4'));
   }
   await browser.close();
 })().catch(e => { console.error(e.message || e); process.exit(1); });

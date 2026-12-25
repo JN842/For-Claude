@@ -22,5 +22,13 @@ const Look = (() => {
     for (const [n, x, y, z, o] of L) at(c, x, y, c => People[n](c, { t, ...o }), 0, z);
     Places.slats(c, t, .16, { slope: .16, gap: 330, th: 210, y: -120 }); glow(c, 200, 0, 1300, '#ffcf86', .30); dust(c, t, 34, [80, 260, 1760, 700]); finish(c, W, H);
   }
-  return { drawer, pages, cast };
+  /** ภาพปกคลิป: ยายกอดสมุด กับหน้าบัญชีที่มีแต่รูปวาด · มุมขวาล่างเว้นไว้ให้เวลาของ YouTube */
+  function cover(c, t, W, H) {
+    const say = (s, x, y, size, col) => { c.save(); c.font = `600 ${size}px Mali`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.shadowColor = 'rgba(30,10,6,.55)'; c.shadowBlur = 26; c.shadowOffsetY = 12; c.strokeStyle = '#43201a'; c.lineWidth = size * .17; c.strokeText(s, x, y); c.shadowColor = 'transparent'; c.fillStyle = col; c.fillText(s, x, y); c.restore(); };
+    Film.set(c, 'cover', c => Places.inside(c, 0, 'evening', 1), { blur: 6, s: 1.1 }); glow(c, 1420, 380, 900, '#ffd48a', .34); const g = c.createLinearGradient(0, 0, 1150, 0); g.addColorStop(0, 'rgba(58,24,16,.62)'); g.addColorStop(1, 'rgba(58,24,16,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    at(c, 1440, 1880, c => People.im(c, { t, bust: 1, noShadow: 1, smile: .75, turn: -.22, look: [-.35, .05], raise: .2, tilt: -.03, L: [38, 104], R: [-38, 130], armL: { pose: 'hold', dir: -.5 }, armR: { pose: 'hold', dir: 3.6 }, carry: c => at(c, 2, -300, c => T.book(c), .06, .36) }), 0, 2.55);
+    at(c, 590, 556, c => { T.page(c, 560, 470, { seed: 5, shadow: [14, 20, 26, .6] }); at(c, 12, -62, c => T.draw(c, 'fish', 0, { seed: 5, pen: { color: '#453c37', w: 7.6 } }), 0, 1.19); at(c, -122, 134, c => T.tally(c, 3, 0, { len: 66, gap: 40 })); at(c, 92, 134, c => T.draw(c, 'sun', 0, { seed: 9, pen: { color: '#453c37', w: 7 } }), 0, .74); }, -.05, 1.10);
+    say('41 ปี', 84, 236, 196, '#ffd76e'); say('ไม่เคยทวงใคร', 84, 1012, 178, '#fff4dc'); finish(c, W, H);
+  }
+  return { drawer, pages, cast, cover };
 })();
