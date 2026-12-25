@@ -105,7 +105,7 @@ const People = (() => {
   /** เดินไปทางขวาหรือซ้าย (dir) เท้าแตะพื้นตามระยะ walk จริง */
   function stride(c, ch, o) {
     const H = ch.leg, d = o.dir ?? 1, A = H * .20, f = (o.walk ?? 0) * Math.PI / 2 / A, col = ch.pants ?? ch.skirt; for (const s of [-1, 1]) {
-      const p = f + (s > 0 ? Math.PI : 0), x = d * A * Math.cos(p), up = Math.max(0, -Math.sin(p)) * H * .10, a = [x, -20 - up], hip = [s * 9, -H + 4], [K] = ik(hip, a, H * .50, H * .50, -d), q = s < 0 ? dark(col, .16) : col; at(c, a[0], a[1] + 20, c => foot(c, ch, d < 0 ? -6 : 0, d), up > 1 ? d * .22 : 0, d < 0 ? -1 : 1, 1);
+      const p = f + (s > 0 ? Math.PI : 0), x = d * A * Math.cos(p), up = Math.max(0, -Math.sin(p)) * H * .10, a = [x, -20 - up], hip = [s * 9, -H + 4], [K] = ik(hip, a, H * .476, H * .476, -d), q = s < 0 ? dark(col, .16) : col; at(c, a[0], a[1] + 20, c => foot(c, ch, d < 0 ? -6 : 0, d), up > 1 ? d * .22 : 0, d < 0 ? -1 : 1, 1);
       if (ch.skirt) continue; shape(c, tube([K, a], ch.bare ? [15, 10] : [25, 19]), ch.bare ? ch.skin : q, { ...(ch.bare ? skin : cloth), seed: 75 }); shape(c, tube([hip, ch.bare ? [K[0], K[1] + 24] : K], [ch.hw * .72, ch.bare ? 28 : 26], ch.bare ? 0 : 1), q, { ...cloth, seed: 61 + s }); }
     if (ch.skirt) { const w = ch.hw, k = A * .5 * Math.abs(Math.cos(f)); sarong(c, ch, curve([[-w, -H - 22, 1], [w, -H - 22, 1], [w + 8, -H * .66], [w * .84 + k, -34, 1], [0, -26], [-w * .84 - k, -34, 1], [-w - 8, -H * .66]]), -34); }
   }
