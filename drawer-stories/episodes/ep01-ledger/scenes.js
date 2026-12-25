@@ -237,5 +237,136 @@ const Scenes = (() => {
     ]); L.slats(c, t, .40, { slope: .22, gap: 330, th: 180 }); dust(c, t, 30, [100, 60, 1700, 960]); end(c);
   }
 
-  return { drawer, market, im, duck, office, fall, ledger: ledgerScene, rule };
+  // ================= ท่าถือของที่ใช้บ่อย =================
+  /** กอดสมุด */
+  const HUG = { L: [34, 76], R: [-34, 100], armL: { pose: 'hold', dir: -.5 }, armR: { pose: 'hold', dir: 3.6 }, carry: c => at(c, 2, -424, c => G.book(c), .05, .34) };
+  /** กางสมุดอ่าน (นั่งพื้น) */
+  const READ = { floor: 1, L: [-94, 150], R: [94, 150], armL: { pose: 'hold', dir: -1.2, bend: 1 }, armR: { pose: 'hold', dir: 4.3, bend: -1 }, carry: c => at(c, 0, -64, c => G.standing(c, 1, 112, 150)) };
+  /** ถือแผ่นบัญชีกับปากกา */
+  const NOTE = (leg = 330) => ({ L: [-34, 150], R: [46, 128], armL: { pose: 'hold', dir: .1 }, armR: { pose: 'hold', dir: 2.5 }, hold: { r: K.hold.pen }, carry: c => at(c, -2, -leg - 44, c => { G.put(c, -62, -66, 124, 146, '#9a7450', 5, { shadow: [5, 8, 9, .34] }); G.put(c, -54, -56, 108, 128, '#f6efdc', 3); for (let i = 0; i < 5; i++) { c.fillStyle = 'rgba(94,122,142,.5)'; c.fillRect(-44, -34 + i * 21, 88, 2); } }, -.05) });
+  /** หน้าสมุดเทียบกับหน้าคนจริง: รูปอยู่ซ้าย ตัวจริงอยู่ขวา */
+  const compare = (c, t, k, name, bg, who) => cam(c, k, [960, 540, 1], [975, 538, 1.045], c => { bg(c); who(c); at(c, 236, 700, c => G.openbook(c, t, PAGES.findIndex(p => p.name === name) + 1, PAGES, { act: .7 }), -.045, 1.40); });
+  /** หน้าร้านยาย มียายนั่งอยู่หลังตู้ */
+  const front = (c, t, o = {}) => { L.shopfront(c, t, o.sign ? { sign: o.sign } : {}); if (o.im !== 0) at(c, 960, 866, c => K.im(c, { t, bust: 1, ...ARMS.lap, ...o.im }), 0, .64); if (o.cab !== 0) at(c, 425, 310, c => cabinetSmall(c), 0, .5); };
+
+  // ================= 9 ท่าน้ำ: ปลามีหนวด =================
+  const pier = (c, t, mode = 'day', blur = 0) => { set(c, 'pier-' + mode, c => { L.pier(c, mode); if (mode === 'day') { at(c, 1390, 700, L.drying, 0, .86); L.post(c, 210, 700, 150); } }, { s: 1.25, blur }); if (!blur) { c.save(); c.beginPath(); c.rect(0, 380, W, 256); c.clip(); L.ripple(c, t, 0, 392, W, 236, 44, mode === 'day' ? '#ffffff' : '#dfe8e6', mode === 'day' ? .42 : .24); c.restore(); } };
+  function pierScene(c, t, s, T) {
+    const q = cue(s, T), n = i => q.line(i).t0 - .2, see = q('เห็นหน้าลุงปุ๊บ').t0 - .3, stroke = q('ลูบหนวด').t0 - .1, day4 = n(8), days = [n(7) - .1, q('แกก็ถามทุกวัน').t0 - .25, q('ลุงก็ตอบทุกวัน').t0 - .25], up = q('แล้วก็เงยขึ้นมา').t0;
+    const ming = o => talk(T, 'ลุงมิ่ง', t, { floor: 1, smile: .35, ...o }), prae = o => talk(T, 'แพร', t, { floor: 1, smile: .1, ...o });
+    const both = (c, k, a = {}, b = {}) => cam(c, k, [960, 540, 1], [970, 538, 1.035], c => { pier(c, t); near(c, 'PRAE', 650, 512, 1.5, prae({ turn: .42, look: [.6, .1], ...NOTE(30), ...a })); near(c, 'MING', 1260, 500, 1.5, ming({ turn: -.38, look: [-.6, .1], ...b })); at(c, 960, 1000, c => G.lying(c, 1, 170, 52), 0, 1); });
+    const face = (c, k, f) => cam(c, k, [960, 540, 1], [960, 530, 1.03], c => { pier(c, t, 'day', 7); f(c); });
+    shots(c, t, s, [
+      [s.t0, 0, (c, t, k) => cam(c, k, [960, 540, 1], [990, 548, 1.05], c => {      // ลุงมิ่งนั่งซ่อมแห แพรเดินเข้ามา
+        pier(c, t); at(c, 1010, 596 + 3 * Math.sin(t), c => G.boat(c, 430), .006 * Math.sin(t * .9)); const w = Math.sin(t * 2.3); near(c, 'MING', 1200, 584, 1.3, { t, floor: 1, smile: .1, nod: .75, look: [.1, .9], L: [-52, 150], R: [44 + 26 * w, 118 - 16 * w], armL: { pose: 'hold', dir: .4 }, armR: { pose: 'hold', dir: 2.4 }, carry: c => at(c, 8, -44, c => G.net(c, 260, 120)) });
+        stroll(c, K.prae, -60, 996, 1.12, 128, t - s.t0, { ...HUG, look: [.9, .2], smile: .1 });
+      })],
+      [see, 0, (c, t, k) => compare(c, t, k, 'fish', c => pier(c, t, 'day', 6), c => near(c, 'MING', 1390, 470, 2.05, ming({ turn: -.35, nod: to(t, .5, [see + .9, 0, .6]), look: [to(t, -.2, [see + .9, -.8, .5]), to(t, .9, [see + .9, .1, .5])], raise: to(t, 0, [see + 1.2, .6, .5]), smile: 0 })))],
+      [n(1), 0, (c, t, k) => cam(c, k, [960, 540, 1], [960, 520, 1.06], c => {      // ดูรูปอยู่นาน แล้วลูบหนวด
+        pier(c, t, 'day', 7); const r = ease(prog(t, stroke, .8)), g = .5 + .5 * Math.sin((t - stroke) * 3.1 - 1.4), p = [lerp(94, 40 + 8 * g, r), lerp(150, -26 + 46 * g, r)]; near(c, 'MING', 960, 440, 1.95, ming({ ...READ, R: p, armR: { pose: 'hold', dir: lerp(4.3, 3.5, r), bend: -1 }, front: r > .4 ? 'r' : '', nod: to(t, .1, [q.line(1).t1 - .1, .6, .5], [n(3), .1, .5]), look: [0, to(t, .1, [q.line(1).t1 - .2, 1, .4], [n(3), 0, .4])], raise: to(t, .9, [q.line(1).t1 + .4, .1, .8], [n(3), .5, .4]), smile: to(t, .1, [stroke + 1.2, .75, 1.2]) }));
+      })],
+      [n(4), 0, (c, t, k) => both(c, k, {}, { nod: .1, L: [-60, 150], R: [lerp(56, 118, hump(t, n(5) + .1, .35, .9, .5)), lerp(150, 52, hump(t, n(5) + .1, .35, .9, .5)) + 10 * Math.sin(t * 9) * hump(t, n(5) + .3, .3, .6, .4)], armR: { dir: lerp(1.6, -1.0, hump(t, n(5) + .1, .35, .9, .5)) }, smile: to(t, .4, [q('จำได้แต่สามวันนั้น').t0, .0, .9]), look: [to(t, -.6, [q('จำได้แต่สามวันนั้น').t0, .5, .8]), .1] })],
+      [n(6), .6, (c, t, k) => { cam(c, k, [980, 540, 1.02], [990, 530, 1.07], c => {      // ปีนั้นเรือจม
+        pier(c, t, 'grey'); c.save(); c.beginPath(); c.rect(0, 200, W, 336 + 2 * Math.sin(t)); c.clip(); at(c, 1190, 560 + 3 * Math.sin(t * .8), c => G.boat(c, 620, '#6f5a48'), .20 + .01 * Math.sin(t * .8)); c.restore(); L.ripple(c, t, 860, 522, 700, 34, 18, '#eef4f0', .7); L.rain(c, t, 0, 0, W, H, .8, 4); at(c, 560, 1480, c => K.back.ming(c, { t, tilt: .03, lean: .02, L: [-76, 196], R: [76, 196], armL: { dir: 1.5 }, armR: { dir: 1.6 } }), 0, 1.45);
+      }); past(c, .75); }],
+      ...days.map((a, i) => [a, i ? .5 : .6, (c, t, k) => { cam(c, k, [960, 560, 1.06], [960, 560, 1.08], c => {      // เดินวนหน้าร้าน สามเย็น
+        const d = i % 2 ? -1 : 1, x = [520, 1330, 640][i], X = x + d * 150 * (t - a); front(c, t, { im: { wear: K.wear.im60, turn: clamp((X - 960) / 420, -.8, .8), look: [clamp((X - 960) / 300, -1, 1), .1], worry: .4, raise: .3, smile: .1, mouth: hump(t, a + .5, .12, .5) > .5 ? [13, 5 + 5 * Math.sin(t * 14), 1] : undefined } }); stroll(c, K.ming, x, 1010, 1.0, d * 150, t - a, { nod: .7, look: [d * .2, .8], worry: .7, smile: -.2, tilt: .03 * d });
+      }); wash(c, ['#f0a868', '#c88a92', '#7a80a8'][i], [.26, .34, .42][i]); past(c, .5); }]),
+      [day4, .7, (c, t, k) => { cam(c, k, [980, 590, 1.16], [990, 592, 1.20], c => {      // วันที่สี่ ถอดหมวก
+        front(c, t, { im: 0 }); const say = q('ว่าที่บ้าน').t0, w = .5 * Math.sin(t * .7); at(c, 750, 1012, c => K.ming(c, { t, turn: .5, nod: to(t, .55, [day4 + .4, .1, .8], [say, .85, 1.2]), look: [.5, to(t, .5, [day4 + .4, 0, .6], [say, .9, .9])], worry: .9, smile: -.25, L: [-34 + 3 * w, 158], R: [38 + 3 * w, 158], armL: { pose: 'hold', dir: .9 }, armR: { pose: 'hold', dir: 2.2 }, carry: c => at(c, 2 + 3 * w, -232, c => K.hats.ngob(c), 0, .62), noShadow: 0 }), 0, 1.0); at(c, 1150, 1004, c => K.im(c, { t, wear: K.wear.im60, turn: -.5, look: [-.7, -.2], raise: .1, worry: to(t, .2, [say, .7, 1]), smile: to(t, .1, [say + 1.6, .35, .9]), L: [lerp(-60, -128, ease(prog(t, say + 1.5, 1.1))), lerp(178, 128, ease(prog(t, say + 1.5, 1.1)))], R: [60, 180], armL: { dir: lerp(1.6, 2.9, ease(prog(t, say + 1.5, 1.1))) }, armR: { dir: 1.6 } }), 0, 1.04);
+      }); wash(c, '#5d6496', .44); glow(c, 1010, 560, 760, '#ffc572', .30); past(c, .45); }],
+      [n(9), .5, (c, t, k) => face(c, k, c => near(c, 'PRAE', 930, 440, 1.95, prae({ ...READ, turn: .2, look: [to(t, 0, [n(9) + .6, .5, .4]), to(t, .8, [n(9) + .5, 0, .4])], raise: .6, smile: .55 })))],
+      [n(10), 0, (c, t, k) => face(c, k, c => near(c, 'MING', 990, 440, 1.95, ming({ turn: -.2, look: [-.4, 0], smile: to(t, .9, [q('อีกตั้งสองปี').t1 - .1, .5, .6]), tilt: .04, lean: -.03, L: [-60, 160], R: [60, 160] })))],
+      [n(11), 0, (c, t, k) => cam(c, k, [980, 540, 1], [1000, 540, 1.05], c => {      // หน้ากระเป๋า
+        set(c, 'deck', c => { wood(c, 0, 0, W, H, '#b88f64', { seed: 131, knots: 2 }); for (let i = 1; i < 6; i++) { c.fillStyle = 'rgba(46,22,14,.42)'; c.fillRect(0, i * 196 - 30, W, 6); } }); const h = ease(prog(t, n(11) + .2, .8)); notebook(c, t, 1, [{ name: 'suitcase', marks: 52 }], 760, 540, 1.38, { act: 0 }, -.02); at(c, lerp(1500, 1300, h), lerp(1200, 640, h), c => K.flat(c, 'PRAE', { point: 1, sleeve: '#f0e6cf' }), -.72, 1.45); P.beam(c, [[1500, -40], [1900, -40], [1500, 1120], [1000, 1120]], '#ffe7b4', .4, 40);
+      })],
+      [n(12), 0, (c, t, k) => cam(c, k, [960, 540, 1], [960, 516, 1.08], c => { pier(c, t, 'day', 7); near(c, 'MING', 960, 440, 1.95, ming({ ...READ, nod: to(t, .7, [up, .0, .9]), look: [to(t, 0, [up, -.25, .7]), to(t, 1, [up, 0, .7])], raise: to(t, .1, [up + .5, .5, .8]), worry: to(t, 0, [up + .6, .45, .9]), smile: to(t, .1, [up + .8, .5, 1]) })); })],
+      [n(14), 0, (c, t, k) => face(c, k, c => near(c, 'PRAE', 930, 470, 2.05, prae({ turn: .18, look: [.4, 0], smile: to(t, .75, [q.line(14).t1, .3, .5]), raise: .35, tired: .5 })))],
+      [n(15), .4, (c, t, k) => cam(c, k, [960, 540, 1], [930, 545, 1.05], c => { pier(c, t); stroll(c, K.prae, 1560, 1004, 1.22, -118, t - n(15), { nod: to(t, .1, [q('ก็ได้ปลาช่อน').t0, .55, .5]), look: [-.5, to(t, .1, [q('ก็ได้ปลาช่อน').t0, 1, .4], [q('ก็ได้ปลาช่อน').t1, .1, .5])], smile: 0, L: [-70, 176], armL: { pose: 'hold', dir: 1.6 }, hold: { l: K.hold.fish } }); })],
+    ]); L.slats(c, t, .14, { slope: .2, gap: 380, th: 230 }); glow(c, 1700, 0, 1300, '#fff2c8', .20); end(c);
+  }
+
+  // ================= 10 ร่มหกขา =================
+  const alley = (c, blur = 0) => set(c, 'alley', L.alley, { s: 1.25, blur });
+  /** ร้านหมูปิ้งของน้าอร */
+  const stall = (c, t, o = {}) => { const w = Math.sin(t * 7), f = o.fan ?? 1; at(c, 1180, 452, c => G.umbrella(c, 470, 1, '#b5523a')); at(c, 1180, 1006, c => K.on(c, { t, L: [-86, 170], R: [104 - 8 * w * f, 96 + 14 * w * f], armL: { pose: 'hold', dir: 1.4 }, armR: { pose: 'hold', dir: -.9 + .25 * w * f }, hold: { r: K.hold.fan }, ...o }), 0, 1.15); at(c, 1180, 912, c => G.grill(c, t, 8), 0, 1.1); G.smoke(c, t, 1080, 780, { a: .22, drift: -90 }); };
+  /** น้าอรกับลูกสองคนใต้ร่ม · low 1 = ร่มบังตัว เห็นแค่ขา · fold 0-1 หุบร่ม · carry อุ้มคนเล็ก */
+  function family(c, t, o) {
+    const f = o.fold ?? 0, on = { t, worry: .8, smile: -.05, noShadow: 1, look: [0, .05], tired: .3 }, bob = o.step ?? 0, B = i => -7 * Math.abs(Math.sin(bob * 4.2 + i)); c.save(); shade(c, [[-150, -8], [150, -8], [160, 14], [-160, 14]], .4, 10);
+    at(c, -112, 6 + B(1.2), c => K.kid(c, { t: t + 3, wear: K.wear.boy, noShadow: 1, look: [.3, -.1], worry: .5, smile: -.1, turn: .2, L: [-46, 118], R: [56, 84], armR: { pose: 'hold', dir: -.6 } })); if (!o.carry) at(c, 112, 8 + B(2), c => K.kid(c, { t: t + 5, wear: K.wear.girl, noShadow: 1, look: [-.3, -.1], worry: .5, smile: -.1, turn: -.2 }), 0, .88);
+    at(c, 0, B(0), c => K.on(c, { ...on, ...(o.carry ? { L: [66, 176], R: [-22, 132], armL: { pose: 'hold', dir: -.5 }, armR: { pose: 'hold', dir: 3.3 }, tilt: .05, carry: c => at(c, 44, -112, c => K.kid(c, { t: t + 5, wear: K.wear.girl, noShadow: 1, eyes: .25, worry: .7, smile: -.3, tilt: -.42, turn: -.3, L: [-44, 60], R: [30, 90] }), 0, .86) } : { R: [30, 60], armR: { pose: 'hold', dir: -1.4 } }), ...o.on }));
+    if (f < 1) at(c, lerp(0, 120, f), lerp(-262, -330, f), c => { c.scale(lerp(1, .16, f), lerp(1.72, 1.5, f)); G.umbrella(c, 300, 1, '#4f6f8c'); }, (o.sway ?? 0) * (1 - f)); else at(c, 150, -40, c => G.umbrella(c, 230, 0, '#4f6f8c'), .06); c.restore();
+  }
+  function umbrella(c, t, s, T) {
+    const q = cue(s, T), n = i => q.line(i).t0 - .2, rain = q.cue('บรรยากาศ', 'ฝน'), back = q.cue('บรรยากาศ', 'ตลาดเช้า'), walk = q('ร่มคันเดียว').t0 - .25, hard = q('วันนั้นตกหนัก').t0 - .2, fold = q('น้าเลยหุบร่ม').t0 - .1, come = q('แล้วก็เดินเข้าไป').t0 - .2, OLD60 = { wear: K.wear.im60 };
+    const on = o => talk(T, 'น้าอร', t, { smile: .6, ...o }), prae = o => talk(T, 'แพร', t, { smile: .15, ...o });
+    const face = (c, k, f) => cam(c, k, [960, 540, 1], [960, 530, 1.03], c => { alley(c, 7); f(c); }), onFace = (c, k, o) => face(c, k, c => { near(c, 'ON', 960, 470, 1.95, on({ turn: -.2, look: [-.4, 0], ...o })); G.smoke(c, t, 700, 1180, { a: .24, drift: 120, up: 700, r: 60, n: 11 }); });
+    /** จากในร้าน มองออกไปเห็นร่มกลางฝน ยายหันหลังให้เรา */
+    const rainy = (heavy, o = {}) => (c, t, k) => { cam(c, k, [960, 540, 1], [965, 520, o.z ?? 1.06], c => {
+      const no = q('ไม่เป็นไรค่ะ').t0, u = hump(t, no, .3, 1.3, .6), f = o.day8 ? ease(prog(t, fold, 1.1)) : 0, w = o.day8 ? ease(prog(t, come, 3.4)) : 0, sway = .018 * Math.sin(t * 1.3) + .05 * u * Math.sin((t - no) * 6.5) + (heavy > 1.4 ? .022 * noise(t * 2.3, 4) * (1 - f) : 0), fam = c => at(c, lerp(960, 930, w), lerp(806, 1010, w), c => family(c, t, { sway, fold: f, carry: o.day8, step: w * 3.4 * (1 - w), on: { look: [-.3 * w, .1], mouth: undefined } }), 0, lerp(.80, 1.16, w));
+      L.inside(c, t, 'rain', 1, c => { c.save(); c.globalAlpha = .42; c.fillStyle = '#6d7d88'; c.fillRect(440, 150, 1040, 660); c.restore(); L.rain(c, t, 440, 150, 1040, 660, heavy * .7, 3); if (w < .02) fam(c); L.rain(c, t, 440, 150, 1040, 660, heavy, 2); L.ripple(c, t, 560, 700, 800, 106, 30, '#e9f1f2', .55); }); c.fillStyle = 'rgba(26,28,52,.34)'; c.fillRect(-60, -60, W + 120, H + 120); if (w >= .02) fam(c);
+      const call = hump(t, q('ยายเรียก').t0, .5, .9, .7) * (o.day8 ? 0 : 1), open = o.day8 ? ease(prog(t, come + .6, 1.2)) : 0, wag = call * 14 * Math.sin(t * 7); at(c, 392, 1420, c => K.back.im(c, { t, ...OLD60, tilt: .04, lean: .02, L: [lerp(-80, -96, open), lerp(186, 120, open)], R: [lerp(80, 150, Math.max(call, open)), lerp(186, 34, call) - 70 * open + wag], armR: { dir: lerp(1.6, -.8, Math.max(call, open)) } }), 0, 1.62);
+    }); lamp(c, 520, 330, 1500, '#20264a', .46, '#ffc673', .30); };
+    const pair = (c, k, a = {}, b = {}) => cam(c, k, [960, 560, 1.04], [975, 556, 1.09], c => { alley(c); stall(c, t, on({ turn: -.45, look: [-.7, 0], ...b })); at(c, 560, 1010, c => K.prae(c, prae({ turn: .5, look: [.7, 0], noShadow: 0, ...a })), 0, 1.10); });
+    shots(c, t, s, [
+      [s.t0, 0, (c, t, k) => cam(c, k, [980, 540, 1], [1020, 540, 1.06], c => { alley(c); stall(c, t, { smile: .5, nod: .3, look: [0, .7] }); stroll(c, K.prae, -40, 1012, 1.10, 122, t - s.t0, { ...HUG, look: [.9, 0], smile: .1 }); })],
+      [n(1), 0, (c, t, k) => onFace(c, k, { nod: to(t, .7, [n(1) + .5, -.05, .4]), look: [to(t, 0, [n(1) + .6, -.4, .4]), to(t, 1, [n(1) + .5, 0, .4])], smile: to(t, .3, [n(1) + .5, .9, .4], [q('น้ากับลูก').t0, .7, .5]), raise: .7, L: [-92, 150], R: [92, 150], armL: { pose: 'hold', dir: -1.2, bend: 1 }, armR: { pose: 'hold', dir: 4.3, bend: -1 }, carry: c => at(c, 0, -336, c => G.standing(c, 1, 112, 150)) })],
+      [walk, 0, (c, t, k) => cam(c, k, [960, 520, 1], [960, 512, 1.05], c => { alley(c, 9); at(c, 670, 640, c => G.openbook(c, t, 5, PAGES, { act: ease(prog(t, walk + .2, .5)) }), 0, 1.34); })],
+      [rain - .1, .9, rainy(1)],
+      [n(3), .4, (c, t, k) => { cam(c, k, [960, 540, 1], [960, 528, 1.05], c => { shop(c, 8); c.fillStyle = 'rgba(28,30,58,.46)'; c.fillRect(-60, -60, W + 120, H + 120); near(c, 'IM', 960, 500, 2.15, { t, ...OLD60, turn: .18, look: [.35, -.1], worry: .75, smile: -.05, raise: .1 }); }); glow(c, 1500, 380, 900, '#b9cbe0', .26); L.rain(c, t, 0, 0, W, H, .25, 9); }],
+      [n(4), 0, (c, t, k) => face(c, k, c => near(c, 'PRAE', 940, 470, 1.95, prae({ turn: .2, look: [.45, 0], raise: .6, smile: .5, ...NOTE() })))],
+      [n(5), 0, (c, t, k) => onFace(c, k, { smile: to(t, .5, [n(5) + .8, .1, .7]), nod: .05, look: [to(t, -.4, [n(5) + .8, .5, .6]), to(t, 0, [n(5) + .8, .3, .6])] })],
+      [hard, .6, rainy(2.2, { day8: 1, z: 1.05 })],
+      [n(7), .8, (c, t, k) => { cam(c, k, [960, 540, 1.04], [960, 530, 1.12], c => {      // ชั้นบน ไฟอุ่น
+        L.upstairs(c, c => { at(c, 850, 1130, c => K.on(c, { t, turn: .3, look: [.4, .6], nod: .3, smile: .55, eyes: .8, L: [20, 140], R: [120, 130], armR: { dir: .3 } }), 0, 1.02); at(c, 1090, 960, c => K.kid(c, { t: t + 2, wear: K.wear.boy, turn: -.3, look: [-.4, 0], smile: .5 }), 0, .98); at(c, 1010, 930, c => K.kid(c, { t: t + 4, wear: K.wear.girl, eyes: 0, smile: .3, tilt: -.32, turn: -.3 }), 0, .80); }); L.rain(c, t, 0, 0, W, H, 1.1, 6);
+      }); glow(c, 960, 520, 760, '#ffc673', .26); }],
+      [back + .1, .6, (c, t, k) => pair(c, k, NOTE(), { smile: .55 })],
+      [n(9), 0, (c, t, k) => onFace(c, k, { smile: to(t, .5, [q('ยายแกไม่ได้ขีดเงิน').t0, .75, .5]), tilt: .05, raise: .4, look: [to(t, .3, [q('ยายแกไม่ได้ขีดเงิน').t0, -.4, .4]), to(t, .6, [q('ยายแกไม่ได้ขีดเงิน').t0, 0, .4])], turn: to(t, .1, [q('ยายแกไม่ได้ขีดเงิน').t0, -.2, .5]) })],
+      [n(10), .3, (c, t, k) => cam(c, k, [900, 400, 1.42], [930, 405, 1.48], c => { desk(c); const a = q('ไม่ทราบจำนวน').t0; ledger(c, t, { x: 880, y: 545, row: i => ({ ok: 1, baht: i === 0 ? 1 : i === 1 ? prog(t, a - .1, 1.2) : 0 }), over: c => { at(c, 230, -398, c => G.draw(c, 'sun', 0, { seed: 4, pen: { color: RED, w: 7, pass: 1 } }), 0, .42); write(c, '= จ่ายแล้ว', 290, -398, 48, 1, { color: RED, align: 'left' }); hand(c, t, [[a - .1, 1.2, tip(c, 'ไม่ทราบจำนวน', 100, -84, 50)]], PEN, [760, 620]); } }); })],
+      [n(11), 0, (c, t, k) => onFace(c, k, { smile: .6, raise: .3, turn: -.1, look: [-.2, 0] })],
+      [n(12), .4, (c, t, k) => cam(c, k, [960, 540, 1], [930, 545, 1.05], c => { alley(c); stroll(c, K.prae, 1420, 1012, 1.18, -116, t - n(12), { nod: .1, look: [-.6, .1], smile: .05, L: [-74, 172], R: [80, 170], armL: { pose: 'hold', dir: 1.6 }, armR: { pose: 'hold', dir: 1.6 }, hold: { l: K.hold.fish, r: c => at(c, 2, 74, c => { for (const a of [-.24, -.08, .08, .24]) at(c, 0, 0, c => G.skewer(c, 3 + a * 10), Math.PI / 2 + a, .62); G.bag(c, 78, 118); }) } }); })],
+    ]); if (t < rain || t >= back) { L.slats(c, t, .24, { slope: .2, gap: 340, th: 200 }); glow(c, 200, 0, 1200, '#ffd58c', .20); } end(c);
+  }
+
+  // ================= 11 ทั่วตลาด =================
+  const school = (c, blur = 0) => set(c, 'school', L.school, { s: 1.25, blur }), temple = (c, blur = 0) => set(c, 'temple', L.temple, { s: 1.25, blur });
+  /** ใส่ตารางครบทุกแถวเท่าที่รู้ */
+  const filled = (c, t, o) => ledger(c, t, { row: () => ({ ok: 1, baht: 1 }), ...o, over: c => { at(c, 230, -398, c => G.draw(c, 'sun', 0, { seed: 4, pen: { color: RED, w: 7, pass: 1 } }), 0, .42); write(c, '= จ่ายแล้ว', 290, -398, 48, 1, { color: RED, align: 'left' }); o.over?.(c); } });
+  function round(c, t, s, T) {
+    const q = cue(s, T), n = i => q.line(i).t0 - .2, roost = q('ไก่เป่านกหวีด').t0 - .3, wh = q.cue('เสียง', 'นกหวีด'), all = q('แต่ทุกคนจำได้หมด').t0 - .1, eyes = q('ทุกคนก็มองหน้าแพร').t0 - .1, jack = q('แล้วก็ขนุน').t0 - .5;
+    const coach = o => talk(T, 'ครูพละ', t, { smile: .3, ...o }), cook = o => talk(T, 'โต้ง', t, { smile: .6, ...o }), on = o => talk(T, 'น้าอร', t, { smile: .6, ...o }), puff = hump(t, wh - .12, .1, .42, .2);
+    const ask = (bg, who, o) => (c, t, k) => cam(c, k, [960, 540, 1.02], [960, 536, 1.04], c => { bg(c, 7); near(c, who, 960, 490, 2.05, o()); });
+    /** สี่คนยืนเรียงหน้ากระดาน */
+    const crowd = (c, f) => [['MING', 330, 'up3', null], ['COACH', 750, 'up5', null], ['ON', 1180, 'up2', 'up5'], ['COOK', 1600, 'up2', null]].forEach(([w, x, r, l], i) => near(c, w, x, 400, 1.36, f(i, r, l)));
+    shots(c, t, s, [
+      [s.t0, 0, (c, t, k) => cam(c, k, [760, 560, 1.12], [820, 560, 1.17], c => { L.market(c, t); const u = t - s.t0; stroll(c, folk(4), 900, 744, .235, 12, u); stroll(c, folk(11), 1000, 744, .235, -11, u); stroll(c, K.prae, 420, 746, .245, 34, u, { ...HUG, look: [.8, 0] }); })],
+      [roost, 0, (c, t, k) => compare(c, t, k, 'rooster', c => school(c, 6), c => near(c, 'COACH', 1400, 480, 1.95, { t, smile: 0, raise: .2, turn: -.45, look: [-.8, 0], lean: -.03 }))],
+      [n(1), 0, (c, t, k) => cam(c, k, [960, 540, 1], [960, 528, 1.05], c => {      // ไม่เห็นจะเหมือนเลย แล้วก็เป่านกหวีด
+        school(c, 3); for (let i = 0; i < 4; i++) at(c, 250 + i * 150 + (i > 1 ? 720 : 0), 760, c => K.kid(c, { t: t + i, wear: i % 2 ? K.wear.boy : undefined, smile: .4, look: [i > 1 ? -.6 : .6, 0], L: [-52, 130], R: [52, 130] }), 0, .62); const w = ease(prog(t, wh - .75, .5)); near(c, 'COACH', 960, 410, 1.72, coach({ turn: to(t, .05, [wh - .8, -.55, .5]), look: [to(t, 0, [q('ไม่เห็นจะ').t0 - .1, -.2, .3], [wh - .8, -.8, .4]), to(t, .9, [q('ไม่เห็นจะ').t0 - .1, 0, .3])], nod: to(t, .5, [q('ไม่เห็นจะ').t0 - .1, 0, .4]), raise: to(t, .1, [q('โอ้โห').t0, .8, .2], [q('ไม่เห็นจะ').t0, .1, .5]), smile: to(t, .3, [q('ไม่เห็นจะ').t0, -.15, .4]), lean: -.05 * puff, mouth: undefined, ...(w > .02 ? { mouth: [8, 5, 0] } : {}), L: [lerp(-92, -96, w), lerp(150, 196, w)], R: [lerp(92, 6, w), lerp(150, -18, w)], armL: { pose: 'hold', dir: lerp(-1.2, 1.4, w), bend: 1 }, armR: { pose: 'hold', dir: lerp(4.3, 3.5, w), bend: -1 }, front: w > .5 ? 'r' : '', hold: w > .5 ? { r: K.hold.whistle } : undefined, carry: c => at(c, lerp(0, -112, w), lerp(-370, -318, w), c => w > .6 ? G.book(c) : G.standing(c, 1 - w, 112, 150), lerp(0, .2, w), w > .6 ? .26 : 1) }));
+      })],
+      [n(2), .4, (c, t, k) => cam(c, k, [960, 540, 1], [990, 545, 1.06], c => {      // ข้าวไข่เจียวหน้าวัด
+        temple(c); const fl = (t - n(2)) % 2.6, h = fl < .8 ? Math.sin(fl / .8 * Math.PI) : 0; at(c, 1010, 1040, c => K.cook(c, cook({ nod: .45 - .5 * h, look: [.2, .8 - 1.2 * h], L: [-70, 150], R: [92, 146 - 20 * h], armL: { dir: 1 }, armR: { pose: 'hold', dir: .1 } })), 0, 1.24); set(c, 'cookstall', c => { wood(c, 560, 800, 960, 40, '#a87047', { seed: 21 }); L.planks(c, 590, 840, 900, 260, '#7fa08f', 7, 22); shade(c, [[590, 838], [1490, 838], [1490, 870], [590, 870]], .5, 10); at(c, 760, 800, c => G.foodbox(c), 0, .9); at(c, 760, 762, c => G.foodbox(c), 0, .9); L.eggtray(c, 1370, 800); });
+        at(c, 1140, 790, c => G.pan(c, t)); if (h > 0) at(c, 1140, 740 - 170 * h, c => shape(c, oval(0, 0, 92, 24 + 30 * Math.abs(Math.cos(fl / .8 * Math.PI))), '#e6b04a', { tex: .6, edge: .4, seed: 4, sun: [-1, -1, .4] }), .2 * Math.sin(fl * 6)); G.smoke(c, t, 1140, 740, { a: .16 }); at(c, 330, 1010, c => K.prae(c, { t, ...HUG, turn: .5, look: [.7, 0], smile: .2, noShadow: 0 }), 0, 1.08);
+      })],
+      [n(3), 0, (c, t, k) => cam(c, k, [960, 540, 1], [960, 530, 1.03], c => { temple(c, 7); const r = ease(prog(t, q('สองขีด').t0 - .3, .4)); near(c, 'COOK', 960, 480, 1.95, cook({ smile: .75, R: [lerp(80, 104, r), lerp(170, 0, r)], armR: { pose: r > .4 ? 'up2' : 'rest', dir: lerp(.6, -1.5, r) }, turn: -.1, look: [-.2, 0] })); })],
+      [n(4), .3, (c, t, k) => cam(c, k, [960, 540, 1], [960, 532, 1.05], c => {      // จำเงินไม่ได้ แต่จำขีดได้
+        alley(c, 6); crowd(c, (i, r, l) => { const a = all + .12 * i, u = ease(prog(t, a, .5)), no = (1 - u) * hump(t, n(4) + 1.2 + .2 * i, .4, 2.2, .5), up = (p, x) => ({ pos: [lerp(x * 72, x * 104, u), lerp(180, 2, u)], arm: { pose: u > .4 ? p : 'rest', dir: lerp(1.57, x < 0 ? -1.64 : -1.5, u) } }), R = up(r, 1), Lh = l ? up(l, -1) : null; return { t: t + i * 2, smile: lerp(.05, .75, u), raise: .3 + .3 * u, look: [no * .5 * Math.sin(t * 1.1 + i), lerp(-.7, 0, u) * (no > .1 || u > 0 ? 1 : 0)], turn: .34 * no * Math.sin(t * 3 + i * 1.3), R: R.pos, armR: R.arm, ...(Lh ? { L: Lh.pos, armL: Lh.arm } : {}) }; });
+      })],
+      [n(5), 0, (c, t, k) => cam(c, k, [960, 540, 1], [960, 528, 1.05], c => {      // ถามเรื่องกระเป๋า ทุกคนมองหน้าแพร
+        alley(c, 6); crowd(c, i => { const u = ease(prog(t, eyes + .16 * i, .6)), d = (960 - [330, 750, 1180, 1600][i]) / 640; return { t: t + i * 2, turn: d * .5, look: [d * lerp(.7, .3, u), lerp(1, .05, u)], nod: lerp(.55, -.02, u), smile: lerp(.3, .35, u), worry: .55 * u, raise: .3 * u }; }); at(c, 960, 1700, c => K.back.prae(c, { t, tilt: .02 * Math.sin(t * .8), L: [-52, 150], R: [52, 150] }), 0, 1.85);
+      })],
+      [n(6), 0, ask(school, 'COACH', () => coach({ smile: .4, worry: .3, turn: -.05 }))],
+      [n(7), 0, ask(temple, 'COOK', () => cook({ smile: .5, worry: .3, turn: .05 }))],
+      [n(8), 0, ask(alley, 'ON', () => on({ smile: .6, worry: .2, turn: -.05 }))],
+      [n(9), .4, (c, t, k) => { const z = ease(prog(t, q('ได้ปลาช่อน').t0 - .9, 1.7)); cam(c, z, [960, 360, 1.62], [980, 560, 1.0], c => {      // เก็บหนี้สองวัน ได้ของเต็มมือ
+        alley(c); const j = ease(prog(t, jack, 1.3)), down = 7 * j; at(c, 940, 1040, c => { K.prae(c, { t, smile: -.1, look: [to(t, 0, [jack - .2, .8, .4], [jack + 1.5, 0, .5]), to(t, 0, [jack - .2, .3, .4], [jack + 1.5, 0, .5])], raise: to(t, 0, [jack + .2, .5, .5]), tired: .3, eyes: 1, L: [-66, 172 + down], R: [66, 172 + down], armL: { pose: 'hold', dir: .4, bend: 1 }, armR: { pose: 'hold', dir: 2.7, bend: -1 }, noShadow: 0, hold: { l: K.hold.fish, r: c => at(c, 2, 74, c => { for (const a of [-.24, -.08, .08, .24]) at(c, 0, 0, c => G.skewer(c, 3 + a * 10), Math.PI / 2 + a, .62); G.bag(c, 78, 118); }) }, carry: c => { at(c, 0, -342 + down, c => G.foodbox(c), 0, .84); at(c, 0, -376 + down, c => G.foodbox(c), .02, .84); } }); at(c, lerp(300, 0, j), lerp(-330, -408, j) - 60 * Math.sin(Math.PI * j) + down, c => G.jackfruit(c), lerp(.1, 0, j), 1.0); }, 0, 1.16);
+        const g = lerp(0, 1, ease(prog(t, jack + 1.2, 1.0))); at(c, 1560, 1040, c => K.folk(c, 7, { t, smile: .8, turn: -.45, look: [-.7, 0], nod: .1, L: [lerp(-190 + 40 * (1 - j), -70, g), lerp(110, 190, g)], R: [lerp(-150 + 40 * (1 - j), 70, g), lerp(150, 190, g)], armL: { dir: lerp(3.1, 1.6, g) }, armR: { dir: lerp(3.0, 1.6, g) }, noShadow: 0 }), 0, 1.12);
+      }); }],
+      [n(10), .4, (c, t, k) => cam(c, k, [960, 540, 1], [990, 545, 1.05], c => {      // ในบัญชีไม่มีช่องให้ลงขนุน
+        desk(c); filled(c, t, { x: 800, y: 540, z: 1.0 }); at(c, 1290, 820, c => G.jackfruit(c), 1.18, 2.35); const w = [[0, 0], [150, 30], [300, 20]], u = (t - n(10)) / 1.1, i = Math.min(1, Math.floor(u)), f = ease(clamp(u - i)); at(c, 420 + lerp(w[i][0], w[i + 1][0], f), 850 + 14 * Math.sin(t * 1.6) + lerp(w[i][1], w[i + 1][1], f), PEN, 0, .95);
+      })],
+    ]); L.slats(c, t, .24, { slope: .2, gap: 340, th: 200 }); glow(c, 200, 0, 1200, '#ffd58c', .18); end(c);
+  }
+
+  return { drawer, market, im, duck, office, fall, ledger: ledgerScene, rule, pier: pierScene, umbrella, round };
 })();
